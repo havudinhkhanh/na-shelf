@@ -2,11 +2,12 @@ import SwiftUI
 
 struct ContentView: View {
     @StateObject private var model = NaModel()
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             // lớp nội dung: cảnh kệ sách + na (canvas)
-            SceneWebView(model: model)
+            SceneHost(model: model)
                 .ignoresSafeArea()
 
             // lớp chức năng: 2 nút nổi, tự ẩn
@@ -26,6 +27,7 @@ struct ContentView: View {
                 .interactiveDismissDisabled(model.live == .working)
         }
         .onAppear { model.pokeChrome() }
+        .onChange(of: phase) { _, p in model.phaseChanged(active: p == .active) }
     }
 }
 

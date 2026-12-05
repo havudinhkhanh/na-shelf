@@ -21,7 +21,7 @@ targets:
     platform: iOS
     sources:
       - path: NaShelf
-      - path: web
+      - path: web/seq
         type: folder
         buildPhase: resources
     info:

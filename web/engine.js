@@ -32,15 +32,15 @@
     return [oa, ob];
   }
   const MC = new Map();
-  function mapOf(A, B) {
-    const key = A.id && B.id ? A.id + ">" + B.id : null; if (key && MC.has(key)) return MC.get(key);
+  function mapOf(A, B, fast) {
+    const key = A.id && B.id ? A.id + ">" + B.id + (fast ? "f" : "") : null; if (key && MC.has(key)) return MC.get(key);
     const pairs = [], usedA = new Set(), usedB = new Set(), cand = [];
     A.polys.forEach((a, i) => B.polys.forEach((b, j) => { if (a.t !== b.t) return; const d = Math.hypot(a.cx - b.cx, a.cy - b.cy) / (a.t === 0 ? 400 : 60) + Math.abs(Math.log((a.ar + 1) / (b.ar + 1))) * (a.t === 0 ? 0.3 : 0.25); if (a.t !== 0 && d > 1.6) return; cand.push([d, i, j]); }));
     cand.sort((x, y) => x[0] - y[0]);
     for (const [, i, j] of cand) { if (usedA.has(i) || usedB.has(j)) continue; usedA.add(i); usedB.add(j); let a = A.polys[i]; const b = B.polys[j];
-      if (a.t === 0 && a.n > 220) a = mk(0, resamp(a, 220));
+      if (a.t === 0 && a.n > 220 && !fast) a = mk(0, resamp(a, 220));
       const bb = align(a, resamp(b, a.n));
-      if (a.t === 0 && a.n >= 100) { const [pa, pb] = dtw(a, bb); pairs.push({ a: pa, b: pb, t: 0 }); } else pairs.push({ a: a.p, b: bb, t: a.t }); }
+      if (a.t === 0 && a.n >= 100 && !fast) { const [pa, pb] = dtw(a, bb); pairs.push({ a: pa, b: pb, t: 0 }); } else pairs.push({ a: a.p, b: bb, t: a.t }); }
     A.polys.forEach((a, i) => { if (!usedA.has(i)) pairs.push({ a: a.p, cx: a.cx, cy: a.cy, t: a.t, out: 1 }); });
     B.polys.forEach((b, j) => { if (!usedB.has(j)) pairs.push({ b: b.p, cx: b.cx, cy: b.cy, t: b.t, in: 1 }); });
     const m = { pairs, eA: A.eye, eB: B.eye, pA: A.pe, pB: B.pe }; if (key) { if (MC.size > 400) MC.clear(); MC.set(key, m); } return m;
@@ -49,8 +49,8 @@
     if (a.length > 2 && b.length > 2) o.push(a[2] + (b[2] - a[2]) * u, a[3] + (b[3] - a[3]) * u, (a[4] ?? 1) + ((b[4] ?? 1) - (a[4] ?? 1)) * u);
     else if (a.length > 2 || b.length > 2) { const s = a.length > 2 ? a : b; o.push(s[2] + o[0] - s[0], s[3] + o[1] - s[1], (s[4] ?? 1) * (a.length > 2 ? 1 - u : u)); }
     return o; };
-  function morphMap(m, u) {
-    const polys = [], hk = 1 - Math.sin(Math.PI * u);
+  function morphMap(m, u, keep) {
+    const polys = [], hk = keep ? 1 : 1 - Math.sin(Math.PI * u);
     for (const q of m.pairs) {
       if (q.out || q.in) { const src = q.out ? q.a : q.b, k = q.out ? 1 - u : u; if (k < 0.04) continue; const n = src.length / 2, o = new Float32Array(src.length); for (let i = 0; i < n; i++) { o[2 * i] = q.cx + (src[2 * i] - q.cx) * k; o[2 * i + 1] = q.cy + (src[2 * i + 1] - q.cy) * k; } polys.push(mk(q.t, o)); continue; }
       const o = new Float32Array(q.a.length); for (let i = 0; i < o.length; i++) o[i] = q.a[i] + (q.b[i] - q.a[i]) * u;
@@ -123,5 +123,13 @@
     return { id: null, pe: sh.pe, eyeK: sh.eyeK, eye: sh.eye ? (sh.eye.length > 2 ? [X(sh.eye[0]), sh.eye[1], X(sh.eye[2]), sh.eye[3], sh.eye[4] ?? 1] : [X(sh.eye[0]), sh.eye[1]]) : null,
       polys: sh.polys.map((q) => { const n = q.p.length / 2, o = new Float32Array(q.p.length); for (let i = 0; i < n; i++) { const j = flip ? n - 1 - i : i; o[2 * j] = X(q.p[2 * i]); o[2 * j + 1] = q.p[2 * i + 1]; } return mk(q.t, o); }) };
   }
-  window.NaEngine = { SHEET, loadSheet, mapOf, morphMap, midAt, easeIO, drawCat, bbox, shift };
+  // nắn liên tục giữa 2 mẫu kề nhau (khung chính / khung giữa) → mịn theo nhịp màn hình
+  function sampleAt(F, pos) {
+    const st = F.ms + 1, sp = pos * st, s0 = Math.floor(sp), u = sp - s0;
+    const S = (s) => { const i = Math.min(F.length - 1, Math.floor(s / st)), q = s % st; return q === 0 ? F[i] : (F.mid && F.mid[i * F.ms + q - 1]) || F[i]; };
+    const A = S(s0), B = s0 + 1 >= F.length * st ? F[0] : S(s0 + 1);
+    if (A === B || u < 0.03) return A; if (u > 0.97) return B;
+    return morphMap(mapOf(A, B, true), u, true);
+  }
+  window.NaEngine = { sampleAt, SHEET, loadSheet, mapOf, morphMap, midAt, easeIO, drawCat, bbox, shift };
 })();

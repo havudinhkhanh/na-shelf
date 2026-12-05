@@ -73,7 +73,7 @@
     const i = a + Math.min(k, b - a), j = i < b ? i + 1 : c.loop ? a : i, u = Math.min(1, q - k);
     C.fi = [i, j, u];
     const ok = F.mid && (j === i + 1 || (c.loop && j < i && i === F.length - 1 && !c.a));
-    const sh = ok ? E.midAt(F, i, j, u) : u < 0.5 ? F[i] : F[j];
+    const sh = ok ? (j === i + 1 ? E.sampleAt(F, i + u) : E.midAt(F, i, j, u)) : u < 0.5 ? F[i] : F[j];
     if (!c.loop && !c.yo && C.ph >= span && C.onEnd) { const f = C.onEnd; C.onEnd = null; Promise.resolve().then(f); }
     return sh;
   }

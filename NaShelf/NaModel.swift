@@ -1,8 +1,7 @@
 import SwiftUI
-import WebKit
 import UIKit
 
-/// Trạng thái phần native (nút kính, bảng Live Photo) – web chỉ lo cảnh + na.
+/// Trạng thái phần giao diện (nút kính, bảng Live Photo) – cảnh + na do NaSceneView lo.
 @MainActor
 final class NaModel: ObservableObject {
     enum Live: Equatable { case idle, working, done, failed(String) }
@@ -15,7 +14,7 @@ final class NaModel: ObservableObject {
     @Published var progress: Double = 0
     @Published var doneTick = 0
 
-    weak var web: WKWebView?
+    weak var scene: NaSceneView?
     private var hideTask: Task<Void, Never>?
 
     var isDark: Bool { theme != "light" }
@@ -34,7 +33,7 @@ final class NaModel: ObservableObject {
     func toggleTheme(from point: CGPoint) {
         let next = isDark ? "light" : "dark"
         Haptics.selection()
-        web?.evaluateJavaScript("NaScene.setTheme('\(next)', true, {x: \(Int(point.x)), y: \(Int(point.y))})")
+        scene?.setTheme(dark: next == "dark", from: point)
         // nút đổi màu cùng nhịp vòng lan của cảnh
         withAnimation(.easeInOut(duration: 0.6)) { theme = next }
         UserDefaults.standard.set(next, forKey: "theme")
@@ -49,31 +48,30 @@ final class NaModel: ObservableObject {
     }
 
     func makeLive(_ action: String) {
-        guard let web, live != .working else { return }
+        guard let scene, live != .working else { return }
         Haptics.tap(0.6)
         withAnimation(.smooth) { live = .working; progress = 0 }
-        web.callAsyncJavaScript("return await NaScene.liveToNative(action)", arguments: ["action": action], in: nil, in: .page) { [weak self] result in
-            Task { @MainActor in
-                guard let self else { return }
-                switch result {
-                case .success(let v) where (v as? String) == "ok":
-                    withAnimation(.smooth) { self.progress = 1; self.live = .done; self.doneTick += 1 }
-                    Haptics.success()
-                case .success(let v):
-                    withAnimation(.smooth) { self.live = .failed((v as? String) ?? "Không lưu được") }
-                    Haptics.error()
-                case .failure(let e):
-                    withAnimation(.smooth) { self.live = .failed(e.localizedDescription) }
-                    Haptics.error()
+        Task { @MainActor in
+            do {
+                try await scene.exportLive(action) { [weak self] p in
+                    withAnimation(.linear(duration: 0.12)) { self?.progress = p }
                 }
+                withAnimation(.smooth) { self.progress = 1; self.live = .done; self.doneTick += 1 }
+                Haptics.success()
+            } catch {
+                withAnimation(.smooth) { self.live = .failed(error.localizedDescription) }
+                Haptics.error()
             }
         }
     }
 
-    /// khung thứ i / n đã dựng xong (0…0,9) · phần còn lại là ghép video + lưu
-    func frameDone(_ i: Int, of n: Int) {
-        let p = 0.9 * Double(i + 1) / Double(max(1, n))
-        withAnimation(.linear(duration: 0.12)) { progress = p }
+    /// quay lại app: đi lâu thì na hỏi thăm (cà khịa)
+    private var leftAt: Date?
+    func phaseChanged(active: Bool) {
+        scene?.setActive(active)
+        if !active { leftAt = Date(); return }
+        if let t = leftAt, Date().timeIntervalSince(t) > 600 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in self?.scene?.brain.welcomeBack() } }
+        leftAt = nil
     }
 }
 
