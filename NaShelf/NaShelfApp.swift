@@ -7,14 +7,10 @@ struct NaShelfApp: App {
 
     var body: some Scene {
         WindowGroup {
-            SceneWebView()
-                .ignoresSafeArea()
-                .statusBarHidden(true)
-                .persistentSystemOverlays(.hidden)
-                .background(Color("LaunchBG").ignoresSafeArea())
+            ContentView()
         }
         .onChange(of: phase) { _, p in
-            // mở / rời app → cho widget cập nhật dáng của na
+            // rời app → widget cập nhật dáng của na
             if p == .background { WidgetCenter.shared.reloadAllTimelines() }
         }
     }

@@ -35,11 +35,15 @@
   .busy .prog { display: block; } .busy .grid, .busy .row { opacity: .35; pointer-events: none; }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 28px); transform: translate(-50%, 20px); padding: 10px 16px; border-radius: 18px; background: var(--glass2); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); opacity: 0; transition: .3s; white-space: nowrap; font-size: 14px; pointer-events: none; }
   /* bong bóng lời na: kính mờ, chữ cộc */
-  .say { position: fixed; left: 0; top: 0; max-width: 230px; padding: 7px 12px 8px; border-radius: 14px; background: var(--glass2); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); font-size: 13.5px; font-weight: 500; letter-spacing: -.01em; opacity: 0; transition: opacity .25s ease; pointer-events: none; will-change: transform; }
-  [data-theme="dark"] .say { background: rgba(236,231,220,.14); } [data-theme="light"] .say { background: rgba(0,0,0,.07); }
-  .say.on { opacity: 1; }
-  .say::after { content: ""; position: absolute; top: 100%; left: var(--tx, 50%); margin-left: -6px; border: 6px solid transparent; border-top-color: inherit; }
-  [data-theme="dark"] .say::after { border-top-color: rgba(236,231,220,.14); } [data-theme="light"] .say::after { border-top-color: rgba(0,0,0,.07); }
+  .say { position: fixed; left: 0; top: 0; max-width: 230px; pointer-events: none; will-change: transform; }
+  .say .b { position: relative; padding: 7px 12px 8px; border-radius: 15px; -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); font-size: 13.5px; font-weight: 500; letter-spacing: -.01em;
+    transform-origin: var(--tx, 50%) calc(100% + 6px); opacity: 0; transform: scale(.6) translateY(8px); transition: opacity .18s ease, transform .22s ease; }
+  .say.on .b { opacity: 1; transform: none; transition: opacity .2s ease, transform .42s cubic-bezier(.32,1.6,.6,1); }
+  [data-theme="dark"] .say .b { background: rgba(236,231,220,.15); box-shadow: inset 0 .5px 0 rgba(255,255,255,.18); } [data-theme="light"] .say .b { background: rgba(255,255,255,.72); box-shadow: 0 2px 10px rgba(0,0,0,.08), inset 0 0 0 .5px rgba(0,0,0,.06); }
+  .say .b::after { content: ""; position: absolute; top: 100%; left: var(--tx, 50%); margin-left: -6px; border: 6px solid transparent; }
+  [data-theme="dark"] .say .b::after { border-top-color: rgba(236,231,220,.15); } [data-theme="light"] .say .b::after { border-top-color: rgba(255,255,255,.72); }
+  @media (prefers-reduced-motion: reduce) { .say .b, .say.on .b { transform: none !important; } }
+  body.native .bar, body.native .sheet, body.native .toast { display: none; }
   body.still .say,
   body.still .bar, body.still .sheet, body.still .toast { display: none; } body.still #cv { position: absolute; left: 0; top: 0; transition: none; }
   .toast.on { opacity: 1; transform: translate(-50%, 0); }
@@ -59,7 +63,7 @@
   <div class="prog"><i id="pbar"></i></div>
   <div class="row"><button class="opt" id="bCancel">Huỷ</button></div>
 </div>
-<div class="say" id="say"><span></span></div>
+<div class="say" id="say"><div class="b"><span></span></div></div>
 <div class="toast" id="toast"></div>
 <script src="engine.js"></script>
 <script src="scene.js"></script>
@@ -68,13 +72,15 @@
   const S = window.NaScene, $ = (id) => document.getElementById(id), body = document.body;
   if (!S || new URLSearchParams(location.search).get("mode")) return;
   const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.live;
+  if (window.NA_NATIVE) body.classList.add("native");      // app iOS: nút, bảng chọn, thông báo do SwiftUI vẽ
   let calmT = 0;
   const wake = () => { body.classList.remove("calm"); clearTimeout(calmT); calmT = setTimeout(() => { if (!$("sheet").classList.contains("on")) body.classList.add("calm"); }, 3500); };
   wake();
   const toast = (t, ms = 2600) => { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), ms); };
   // chạm: na / kệ → na phản ứng; chỗ trống → hiện nút
-  $("cv").addEventListener("pointerup", (e) => { if ($("sheet").classList.contains("on")) return closeSheet(); if (!S.tapAt(e.clientX, e.clientY)) wake(); });
-  $("bTheme").onclick = () => { S.setTheme(S.theme() === "dark" ? "light" : "dark", true); wake(); };
+  $("cv").addEventListener("pointerup", (e) => { if ($("sheet").classList.contains("on")) return closeSheet();
+    if (!S.tapAt(e.clientX, e.clientY)) { if (window.NA_NATIVE) { try { window.webkit.messageHandlers.ui.postMessage(1); } catch (x) {} } else wake(); } });
+  $("bTheme").onclick = () => { const r = $("bTheme").getBoundingClientRect(); S.setTheme(S.theme() === "dark" ? "light" : "dark", true, { x: r.left + r.width / 2, y: r.top + r.height / 2 }); wake(); };
   // Live Photo
   const opts = $("opts"); for (const [k, v] of Object.entries(S.LIVE)) { const b = document.createElement("button"); b.className = "opt"; b.textContent = v.label; b.onclick = () => makeLive(k); opts.appendChild(b); }
   const openSheet = () => { $("sheet").classList.add("on"); body.classList.add("calm"); };
@@ -84,12 +90,7 @@
     const sh = $("sheet"); sh.classList.add("busy"); $("pbar").style.width = "0";
     const dpr = Math.min(3, devicePixelRatio || 1), w = Math.round(innerWidth * dpr) & ~1, h = Math.round(innerHeight * dpr) & ~1;
     try {
-      if (native) await native.postMessage({ type: "begin", w, h, fps: 30 });
-      await S.exportLive({ action, w, h, fps: 30, secs: 3,
-        sink: native ? (i, b64) => native.postMessage({ type: "frame", i, b64 }) : null,
-        progress: (i, n) => { $("pbar").style.width = (i / n * 90) + "%"; } });
-      $("pbar").style.width = "95%";
-      const r = native ? await native.postMessage({ type: "done" }) : "ok";
+      const r = native ? await S.liveToNative(action) : (await S.exportLive({ action, w, h, fps: 30, secs: 3, progress: (i, n) => { $("pbar").style.width = (i / n * 90) + "%"; } }), "ok");
       $("pbar").style.width = "100%";
       sh.classList.remove("busy"); closeSheet();
       toast(r === "ok" ? "Đã lưu Live Photo vào Ảnh ✓" : String(r || "Không lưu được"), 3600);
