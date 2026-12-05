@@ -36,6 +36,7 @@ final class NaSceneView: UIView, CatStage {
     private var blinkAt = 0.0, blinkT0 = -1.0
     private var lastShape: Shape?
     private var bubbleUntil = 0.0
+    private var calmRate = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -270,8 +271,10 @@ final class NaSceneView: UIView, CatStage {
         render()
         // nhịp vẽ theo việc na đang làm: ngủ / nằm thở → 30 hình/giây (đỡ pin) · còn lại 120
         let calm = (Cat.NAPS.contains(cat.name) || cat.name == "loafH" || cat.name == "vlie") && !cat.busy && abs(squash) < 0.001 && shelfVel.allSatisfy { abs($0) < 0.5 } && bubble.alpha == 0
-        let want = calm ? CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30) : CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
-        if !l.preferredFrameRateRange.isEqual(to: want) { l.preferredFrameRateRange = want }
+        if calm != calmRate {
+            calmRate = calm
+            l.preferredFrameRateRange = calm ? CAFrameRateRange(minimum: 24, maximum: 30, preferred: 30) : CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        }
     }
 
     func step(_ dt: Double) {
