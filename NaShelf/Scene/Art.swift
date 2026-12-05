@@ -356,7 +356,7 @@ struct Art {
             for i in 0..<5 { let oy = y - 26 + CGFloat(i) * 12; f.move(to: CGPoint(x: fx - s * 4, y: oy)); f.addLine(to: CGPoint(x: fx + s * 22, y: oy + 3)) }
             stroke(g, f, 0.6, 1.4)
         }
-        if xmas { xmasTree(g, x: WW - 170, y: y + 6) } else { plant(g, x: WW - 140, y: y + 6, sc: 1.15, r: &r) }
+        if xmas { xmasTree(g, x: WW - 150, y: y + 6) } else { plant(g, x: WW - 140, y: y + 6, sc: 1.15, r: &r) }
         stack(g, x: WW - 430, y: y + 6, w: 170, n: 4, r: &r)
         basket(g, x: 120, y: y + 6)
     }
@@ -481,7 +481,7 @@ struct Art {
         g.setFillColor(Theme.collar); g.fill(CGRect(x: x - 44, y: y - 56, width: 88, height: 12))
         stroke(g, rectPath(CGRect(x: x - 9, y: y - 104, width: 18, height: 34)), 0.9, 2.2)
         // 3 tầng lá
-        let tiers: [(CGFloat, CGFloat, CGFloat)] = [(y - 100, 150, 150), (y - 210, 118, 140), (y - 310, 84, 130)]
+        let tiers: [(CGFloat, CGFloat, CGFloat)] = [(y - 100, 138, 150), (y - 210, 118, 140), (y - 310, 84, 130)]
         for (by, hw, h) in tiers {
             let t = CGMutablePath()
             t.move(to: CGPoint(x: x - hw, y: by))
@@ -506,7 +506,7 @@ struct Art {
         star.closeSubpath()
         g.addPath(star); g.setFillColor(Theme.gold); g.fillPath()
         // hộp quà
-        let gift = CGRect(x: x - 150, y: y - 64, width: 80, height: 64)
+        let gift = CGRect(x: x + 52, y: y - 64, width: 80, height: 64)
         fill(g, rectPath(gift, 4), 0.1); stroke(g, rectPath(gift, 4), 0.9, 2.2)
         g.setFillColor(Theme.collar); g.fill(CGRect(x: gift.midX - 7, y: gift.minY, width: 14, height: gift.height)); g.fill(CGRect(x: gift.minX, y: gift.minY + 22, width: gift.width, height: 12))
         let bow = CGMutablePath(); bow.addEllipse(in: CGRect(x: gift.midX - 26, y: gift.minY - 18, width: 24, height: 18)); bow.addEllipse(in: CGRect(x: gift.midX + 2, y: gift.minY - 18, width: 24, height: 18))
