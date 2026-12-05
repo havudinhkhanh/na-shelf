@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark light">
+<title>na</title>
+<style>
+  :root { --bg: #0d0d0e; --fg: #ece7dc; --glass: rgba(255,255,255,.10); --glass2: rgba(255,255,255,.16); }
+  [data-theme="light"] { --bg: #fbfaf7; --fg: #1c1c1e; --glass: rgba(0,0,0,.06); --glass2: rgba(0,0,0,.10); }
+  html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: none; }
+  body { font: 15px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color: var(--fg); }
+  #cv { position: fixed; inset: 0; display: block; opacity: 0; transition: opacity .6s ease; }
+  body.ready #cv { opacity: 1; }
+  #probe { position: fixed; visibility: hidden; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  /* nút nổi: kính mờ, không viền; tự ẩn để màn hình như hình nền */
+  .bar { position: fixed; top: calc(env(safe-area-inset-top) + 10px); right: calc(env(safe-area-inset-right) + 14px); display: flex; gap: 10px; transition: opacity .35s ease, transform .35s ease; }
+  body.calm .bar { opacity: 0; transform: translateY(-6px); pointer-events: none; }
+  .btn { width: 42px; height: 42px; border-radius: 21px; border: 0; background: var(--glass); color: var(--fg); display: grid; place-items: center; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); padding: 0; }
+  .btn:active { background: var(--glass2); transform: scale(.94); }
+  .btn svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  /* bảng chọn Live Photo */
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; padding: 18px 16px calc(env(safe-area-inset-bottom) + 16px); background: var(--glass); -webkit-backdrop-filter: blur(28px) saturate(1.4); backdrop-filter: blur(28px) saturate(1.4); border-radius: 22px 22px 0 0; transform: translateY(105%); transition: transform .38s cubic-bezier(.2,.8,.2,1); }
+  [data-theme="dark"] .sheet { background: rgba(28,28,30,.78); } [data-theme="light"] .sheet { background: rgba(255,255,255,.82); }
+  .sheet.on { transform: none; }
+  .sheet h3 { margin: 2px 4px 4px; font-size: 17px; font-weight: 600; }
+  .sheet p { margin: 0 4px 14px; opacity: .62; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .opt { border: 0; border-radius: 14px; padding: 14px 12px; background: var(--glass); color: var(--fg); font: inherit; font-weight: 500; text-align: left; }
+  .opt:active { background: var(--glass2); }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  .row .opt { flex: 1; text-align: center; }
+  .prog { height: 4px; border-radius: 2px; background: var(--glass2); overflow: hidden; margin: 6px 4px 2px; display: none; }
+  .prog i { display: block; height: 100%; width: 0; background: var(--fg); transition: width .1s linear; }
+  .busy .prog { display: block; } .busy .grid, .busy .row { opacity: .35; pointer-events: none; }
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 28px); transform: translate(-50%, 20px); padding: 10px 16px; border-radius: 18px; background: var(--glass2); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); opacity: 0; transition: .3s; white-space: nowrap; font-size: 14px; pointer-events: none; }
+  body.still .bar, body.still .sheet, body.still .toast { display: none; } body.still #cv { position: absolute; left: 0; top: 0; transition: none; }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="probe"></div>
+<div class="bar">
+  <button class="btn" id="bTheme" aria-label="Đổi nền đen / trắng"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M12 3.8v16.4a8.2 8.2 0 0 0 0-16.4z" fill="currentColor"/></svg></button>
+  <button class="btn" id="bLive" aria-label="Lưu làm hình nền (Live Photo)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.2" stroke-dasharray="1.6 2.4"/><circle cx="12" cy="12" r="9.2"/></svg></button>
+</div>
+<div class="sheet" id="sheet">
+  <h3>Lưu làm hình nền</h3>
+  <p>Chọn động tác. na sẽ được lưu thành Live Photo trong Ảnh – rồi đặt làm hình nền màn hình khoá.</p>
+  <div class="grid" id="opts"></div>
+  <div class="prog"><i id="pbar"></i></div>
+  <div class="row"><button class="opt" id="bCancel">Huỷ</button></div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="engine.js"></script>
+<script src="scene.js"></script>
+<script>
+(function () {
+  const S = window.NaScene, $ = (id) => document.getElementById(id), body = document.body;
+  if (!S || new URLSearchParams(location.search).get("mode")) return;
+  const native = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.live;
+  let calmT = 0;
+  const wake = () => { body.classList.remove("calm"); clearTimeout(calmT); calmT = setTimeout(() => { if (!$("sheet").classList.contains("on")) body.classList.add("calm"); }, 3500); };
+  wake();
+  const toast = (t, ms = 2600) => { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), ms); };
+  // chạm: na / kệ → na phản ứng; chỗ trống → hiện nút
+  $("cv").addEventListener("pointerup", (e) => { if ($("sheet").classList.contains("on")) return closeSheet(); if (!S.tapAt(e.clientX, e.clientY)) wake(); });
+  $("bTheme").onclick = () => { S.setTheme(S.theme() === "dark" ? "light" : "dark", true); wake(); };
+  // Live Photo
+  const opts = $("opts"); for (const [k, v] of Object.entries(S.LIVE)) { const b = document.createElement("button"); b.className = "opt"; b.textContent = v.label; b.onclick = () => makeLive(k); opts.appendChild(b); }
+  const openSheet = () => { $("sheet").classList.add("on"); body.classList.add("calm"); };
+  const closeSheet = () => { if ($("sheet").classList.contains("busy")) return; $("sheet").classList.remove("on"); wake(); };
+  $("bLive").onclick = openSheet; $("bCancel").onclick = closeSheet;
+  async function makeLive(action) {
+    const sh = $("sheet"); sh.classList.add("busy"); $("pbar").style.width = "0";
+    const dpr = Math.min(3, devicePixelRatio || 1), w = Math.round(innerWidth * dpr) & ~1, h = Math.round(innerHeight * dpr) & ~1;
+    try {
+      if (native) await native.postMessage({ type: "begin", w, h, fps: 30 });
+      await S.exportLive({ action, w, h, fps: 30, secs: 3,
+        sink: native ? (i, b64) => native.postMessage({ type: "frame", i, b64 }) : null,
+        progress: (i, n) => { $("pbar").style.width = (i / n * 90) + "%"; } });
+      $("pbar").style.width = "95%";
+      const r = native ? await native.postMessage({ type: "done" }) : "ok";
+      $("pbar").style.width = "100%";
+      sh.classList.remove("busy"); closeSheet();
+      toast(r === "ok" ? "Đã lưu Live Photo vào Ảnh ✓" : String(r || "Không lưu được"), 3600);
+    } catch (e) { sh.classList.remove("busy"); toast("Không lưu được: " + (e && e.message || e)); }
+  }
+  window.naNativeTheme = (t) => S.setTheme(t, false);
+})();
+</script>
+</body>
+</html>

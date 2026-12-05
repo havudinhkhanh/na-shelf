@@ -1,0 +1,87 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Chọn Xcode mới nhất
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+
+      - name: Tạo project (XcodeGen)
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build (không ký – SideStore sẽ ký bằng Apple ID của bạn)
+        run: |
+          V="1.0.${{ github.run_number }}"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          xcodebuild -project NaShelf.xcodeproj -scheme NaShelf -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION="$V" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build > build.log 2>&1 || { grep -nE "error:" build.log | head -80; exit 1; }
+          tail -3 build.log
+
+      - name: Đóng gói .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/NaShelf.app Payload/
+          ls Payload/NaShelf.app/PlugIns
+          zip -qry NaShelf.ipa Payload
+          ls -la NaShelf.ipa
+
+      - name: Nguồn cho SideStore (apps.json)
+        run: |
+          python3 - <<'PY'
+          import json, os, datetime
+          repo = os.environ["GITHUB_REPOSITORY"]; v = os.environ["VERSION"]
+          size = os.path.getsize("NaShelf.ipa")
+          src = {
+            "name": "na trên kệ sách", "identifier": "com.havudinhkhanh.nashelf.source",
+            "subtitle": "na leo trèo trên kệ sách", "iconURL": f"https://raw.githubusercontent.com/{repo}/main/assets/icon.png",
+            "apps": [{
+              "name": "na", "bundleIdentifier": "com.havudinhkhanh.nashelf", "developerName": "Jason",
+              "subtitle": "na trên kệ sách", "localizedDescription": "Nền đen / trắng, kệ sách vẽ nét, na leo trèo. Lưu Live Photo làm hình nền, widget chạm để vuốt ve.",
+              "iconURL": f"https://raw.githubusercontent.com/{repo}/main/assets/icon.png", "tintColor": "C8A064",
+              "versions": [{"version": v, "buildVersion": v.split(".")[-1], "date": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "downloadURL": f"https://github.com/{repo}/releases/download/latest/NaShelf.ipa", "size": size, "minOSVersion": "17.0"}],
+              "appPermissions": {"entitlements": [], "privacy": {"NSPhotoLibraryAddUsageDescription": "Lưu Live Photo làm hình nền."}}
+            }], "news": []}
+          json.dump(src, open("apps.json", "w"), ensure_ascii=False, indent=1)
+          PY
+
+      - name: Phát hành (bản mới nhất)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest NaShelf.ipa apps.json --target "$GITHUB_SHA" --title "na $VERSION" --notes "Bản $VERSION · cài bằng SideStore (nguồn: apps.json của bản này)." --latest
+
+      - name: Ghi nhật ký build (nhánh ci-log)
+        if: always()
+        run: |
+          mkdir -p /tmp/log
+          [ -f build.log ] && tail -4000 build.log > /tmp/log/build.log
+          [ -f build.log ] && grep -nE "error:|warning: unused|BUILD (SUCCEEDED|FAILED)" build.log | head -300 > /tmp/log/summary.txt
+          echo "${{ job.status }} · run ${{ github.run_number }} · $GITHUB_SHA" > /tmp/log/status.txt
+          cd /tmp/log && git init -q && git checkout -q -b ci-log && git add -A \
+            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "log ${{ github.run_number }}" \
+            && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-log
