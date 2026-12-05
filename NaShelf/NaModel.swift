@@ -53,8 +53,8 @@ final class NaModel: ObservableObject {
         withAnimation(.smooth) { live = .working; progress = 0 }
         Task { @MainActor in
             do {
-                try await scene.exportLive(action) { [weak self] p in
-                    withAnimation(.linear(duration: 0.12)) { self?.progress = p }
+                try await scene.exportLive(action) { p in
+                    withAnimation(.linear(duration: 0.12)) { self.progress = p }
                 }
                 withAnimation(.smooth) { self.progress = 1; self.live = .done; self.doneTick += 1 }
                 Haptics.success()

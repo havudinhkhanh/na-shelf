@@ -99,7 +99,7 @@ final class NaSceneView: UIView, CatStage {
             cat.play("sit")
             UIView.animate(withDuration: 0.6) { self.fgView.alpha = 1; self.bgView.alpha = 1 }
             brain.start()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in self?.brain.greet() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { self.brain.greet() }
             for n in Cat.rest { await SheetStore.shared.load(n) }
         }
     }
