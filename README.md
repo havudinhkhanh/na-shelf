@@ -6,6 +6,14 @@ App iOS nhỏ: nền đen hoặc trắng trơn, kệ sách vẽ nét, **na** leo
 - **Live Photo**: chọn động tác → app lưu Live Photo vào Ảnh → Cài đặt › Hình nền › Thêm hình nền mới › Ảnh › chọn ảnh đó.
 - **Widget**: nhỏ / vừa / lớn, màn hình khoá (chữ nhật, tròn, dòng chữ). na đổi dáng theo giờ; chạm widget = vuốt ve.
 
+## Build bằng Xcode trên Mac
+
+```
+cd ~/Documents/GitHub/na-shelf
+git pull && xcodegen generate && open NaShelf.xcodeproj
+```
+Cắm iPhone, chọn iPhone ở thanh trên cùng, bấm ▶︎. Lần đầu: iPhone › Cài đặt › Cài đặt chung › VPN & Quản lý thiết bị › tin cậy "Apple Development: Khanh Ha". Apple ID miễn phí: app chạy 7 ngày, hết hạn thì bấm ▶︎ lại.
+
 ## Cài lên iPhone (không cần tài khoản 99 USD)
 
 Mỗi lần đẩy code lên `main`, GitHub Actions build ra `NaShelf.ipa` (chưa ký) và đăng ở bản phát hành **latest**.

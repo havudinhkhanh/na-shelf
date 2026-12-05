@@ -9,11 +9,9 @@ settings:
     MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "5.0"
-    CODE_SIGN_STYLE: Manual
-    CODE_SIGNING_ALLOWED: "NO"
-    CODE_SIGNING_REQUIRED: "NO"
-    CODE_SIGN_IDENTITY: ""
-    DEVELOPMENT_TEAM: ""
+    # build trên Mac: Xcode tự ký bằng Apple ID cá nhân (Personal Team) · CI tự tắt ký qua dòng lệnh
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ZJ397VG36Y
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
 targets:
   NaShelf:
