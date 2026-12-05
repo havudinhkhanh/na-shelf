@@ -338,11 +338,13 @@ struct Art {
 
     func floor(_ g: CGContext, _ S: Surface, worldWidth WW: CGFloat, r: inout Seeded) {
         let y = CGFloat(S.y)
-        // thảm tròn sọc, có tua hai đầu
+        line(g, [CGPoint(x: -200, y: y + 6), CGPoint(x: WW + 200, y: y + 6)], 0.95, 2.6)
+        line(g, [CGPoint(x: -200, y: y + 20), CGPoint(x: WW + 200, y: y + 20)], 0.35, 1.6)
+        // thảm tròn sọc, có tua hai đầu (nằm đè lên đường sàn)
         let cx = WW * 0.4, rw: CGFloat = 460, rh: CGFloat = 46
         for k in 0..<4 {
             let e = CGPath(ellipseIn: CGRect(x: cx - rw + CGFloat(k) * 46, y: y - rh + CGFloat(k) * 8 + 6, width: 2 * (rw - CGFloat(k) * 46), height: 2 * (rh - CGFloat(k) * 8)), transform: nil)
-            if k == 0 { fill(g, e, 0.07) }
+            if k == 0 { g.addPath(e); g.setFillColor(theme.bgCG); g.fillPath(); fill(g, e, 0.07) }
             stroke(g, e, k == 0 ? 0.85 : 0.35, k == 0 ? 2.2 : 1.4)
         }
         for s in [-1.0, 1.0] as [CGFloat] {
@@ -350,8 +352,6 @@ struct Art {
             for i in 0..<5 { let oy = y - 26 + CGFloat(i) * 12; f.move(to: CGPoint(x: fx - s * 4, y: oy)); f.addLine(to: CGPoint(x: fx + s * 22, y: oy + 3)) }
             stroke(g, f, 0.6, 1.4)
         }
-        line(g, [CGPoint(x: -200, y: y + 6), CGPoint(x: WW + 200, y: y + 6)], 0.95, 2.6)
-        line(g, [CGPoint(x: -200, y: y + 20), CGPoint(x: WW + 200, y: y + 20)], 0.35, 1.6)
         plant(g, x: WW - 140, y: y + 6, sc: 1.15, r: &r)
         stack(g, x: WW - 430, y: y + 6, w: 170, n: 4, r: &r)
         basket(g, x: 120, y: y + 6)

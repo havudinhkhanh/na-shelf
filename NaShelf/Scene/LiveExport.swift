@@ -36,7 +36,7 @@ extension NaSceneView {
     func drawFrame(_ g: CGContext, scale k: CGFloat, shelves: [UIImage], lamp: (UIImage, CGRect)) {
         let L = layout, s = CGFloat(L.s), (lx, ly) = L.lamp
         g.saveGState(); g.scaleBy(x: k, y: k)
-        g.setFillColor(theme.bg.cgColor); g.fill(CGRect(origin: .zero, size: bounds.size))
+        g.setFillColor(theme.bgCG); g.fill(CGRect(origin: .zero, size: bounds.size))
         let bx = CGFloat(lx) * s, by = (CGFloat(ly) + 6) * s
         let space = CGColorSpaceCreateDeviceRGB()
         if lampOn {
@@ -51,6 +51,24 @@ extension NaSceneView {
                 g.drawLinearGradient(gr, start: CGPoint(x: bx, y: by), end: CGPoint(x: bx, y: by + 1500 * s), options: [])
                 g.restoreGState()
             }
+        }
+        // tường: đồng hồ (giờ thật) + dây đèn
+        do {
+            let art = Art(theme: theme, lw: 0.5 / s), (c, rad) = clockSpot
+            g.saveGState(); g.scaleBy(x: s, y: s); g.setLineCap(.round)
+            art.clockFace(g, c: c, rad: rad)
+            let d = Calendar.current.dateComponents([.hour, .minute], from: Date()), mn = CGFloat(d.minute ?? 0), hr = CGFloat((d.hour ?? 0) % 12) + mn / 60
+            for (a, len, w) in [(hr / 12 * 2 * .pi, CGFloat(50), CGFloat(3)), (mn / 60 * 2 * .pi, 74, 2)] {
+                g.setStrokeColor(theme.ink(0.95)); g.setLineWidth(w / s); g.move(to: c); g.addLine(to: CGPoint(x: c.x + sin(a) * len, y: c.y - cos(a) * len)); g.strokePath()
+            }
+            art.lightWire(g, L)
+            for p in Art.lightString(L).bulbs {
+                if let gl = CGGradient(colorsSpace: space, colors: [UIColor(red: 1, green: 0.8, blue: 0.5, alpha: theme.dark ? 0.38 : 0.16).cgColor, UIColor(red: 1, green: 0.8, blue: 0.5, alpha: 0).cgColor] as CFArray, locations: [0, 1]) {
+                    g.drawRadialGradient(gl, startCenter: CGPoint(x: p.x, y: p.y + 18), startRadius: 0, endCenter: CGPoint(x: p.x, y: p.y + 18), endRadius: 60, options: [])
+                }
+                g.setFillColor(theme.warm); g.fillEllipse(in: CGRect(x: p.x - 9, y: p.y + 6, width: 18, height: 24))
+            }
+            g.restoreGState()
         }
         UIGraphicsPushContext(g)
         lamp.0.draw(in: lamp.1)

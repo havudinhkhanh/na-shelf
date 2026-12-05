@@ -24,6 +24,9 @@ final class NaSceneView: UIView, CatStage {
     private let shadowA = CAGradientLayer(), shadowB = CAGradientLayer()
     private let catLayer = CALayer(), rim = CAShapeLayer(), body = CAShapeLayer(), iris = CAShapeLayer(), pupil = CAShapeLayer(), glint = CAShapeLayer(), collar = CAShapeLayer(), tongue = CAShapeLayer()
     private let puff = CAEmitterLayer()
+    private let wall = CALayer(), clockFace = CALayer(), wire = CAShapeLayer(), lights = CALayer()
+    private let hourHand = CAShapeLayer(), minHand = CAShapeLayer(), secHand = CAShapeLayer()
+    private var clockCenter: CGPoint = .zero
     let bubble = BubbleView()
 
     // nhịp vẽ
@@ -41,7 +44,7 @@ final class NaSceneView: UIView, CatStage {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isMultipleTouchEnabled = false
-        backgroundColor = theme.bg
+        backgroundColor = theme.bgUI
         for v in [bgView, fgView] { v.isUserInteractionEnabled = false; addSubview(v) }
         // lớp đèn
         bgView.layer.addSublayer(lampGroup)
@@ -52,8 +55,12 @@ final class NaSceneView: UIView, CatStage {
         lightGroup.addSublayer(coneBox)
         lampGroup.addSublayer(lampImage)
         lampGroup.addSublayer(bulb); lampGroup.addSublayer(bulbLit)
-        // lớp trước
+        // lớp trước: tường (đồng hồ, dây đèn) → kệ → màn tối khi tắt đèn → bóng đèn dây → na
+        fgView.layer.addSublayer(wall)
+        wall.addSublayer(clockFace); wall.addSublayer(wire)
+        for h in [hourHand, minHand, secHand] { h.actions = ["transform": NSNull(), "position": NSNull(), "bounds": NSNull()]; h.lineCap = .round; wall.addSublayer(h) }
         fgView.layer.addSublayer(veil)
+        fgView.layer.addSublayer(lights)
         for s in [shadowA, shadowB] { s.type = .radial; s.startPoint = CGPoint(x: 0.5, y: 0.5); s.endPoint = CGPoint(x: 1, y: 1); fgView.layer.addSublayer(s) }
         fgView.layer.addSublayer(puff)
         catLayer.anchorPoint = .zero
@@ -125,8 +132,8 @@ final class NaSceneView: UIView, CatStage {
 
     func surfaceRect(_ S: Surface) -> CGRect {
         let L = layout
-        let r = S.side == .floor ? CGRect(x: -260, y: S.y - 280, width: L.WW + 520, height: 330)
-                                 : CGRect(x: S.x0 - 80, y: S.y - 340, width: S.x1 - S.x0 + 160, height: 460)
+        let r = S.side == .floor ? CGRect(x: -260, y: S.y - 340, width: L.WW + 520, height: 400)
+                                 : CGRect(x: S.x0 - 90, y: S.y - 460, width: S.x1 - S.x0 + 180, height: 900)
         return CGRect(x: r.minX * L.s, y: r.minY * L.s, width: r.width * L.s, height: r.height * L.s)
     }
 
@@ -159,7 +166,7 @@ final class NaSceneView: UIView, CatStage {
 
     private func rebuildArt() {
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        backgroundColor = theme.bg
+        backgroundColor = theme.bgUI
         let L = layout, s = CGFloat(L.s), (lx, ly) = L.lamp
         // đèn: xoay quanh móc trần
         lampGroup.bounds = bounds
@@ -186,6 +193,7 @@ final class NaSceneView: UIView, CatStage {
         m.addLines(between: [CGPoint(x: cw - 90 * s, y: 0), CGPoint(x: cw + 90 * s, y: 0), CGPoint(x: cw + 620 * s, y: ch), CGPoint(x: cw - 620 * s, y: ch)]); m.closeSubpath()
         coneMask.path = m; coneMask.frame = coneBox.bounds
         setupMotes(in: coneBox.bounds)
+        buildWall()
         // kệ
         shelfLayers.forEach { $0.removeFromSuperlayer() }
         shelfLayers = zip(layout.surf, surfaceImages()).map { S, img in
@@ -200,6 +208,65 @@ final class NaSceneView: UIView, CatStage {
         startSway()
         CATransaction.commit()
         lastShape = nil
+    }
+
+    /// đồng hồ treo tường (giờ thật) + dây đèn nhấp nháy
+    var clockSpot: (c: CGPoint, rad: CGFloat) {
+        let L = layout, (_, ly) = L.lamp
+        return (CGPoint(x: L.WW * 0.8, y: max(ly + 260, (L.surf.last?.y ?? L.WH * 0.5) - 820)), 95)
+    }
+
+    private func buildWall() {
+        let L = layout, s = CGFloat(L.s), art = Art(theme: theme, lw: 0.5 / s), fmt = UIGraphicsImageRendererFormat()
+        fmt.scale = screenScale; fmt.opaque = false
+        wall.frame = bounds
+        // mặt đồng hồ
+        let (c, rad) = clockSpot, box = CGRect(x: (c.x - rad - 12) * s, y: (c.y - rad - 12) * s, width: (2 * rad + 24) * s, height: (2 * rad + 24) * s)
+        clockFace.contents = UIGraphicsImageRenderer(size: box.size, format: fmt).image { ctx in
+            let g = ctx.cgContext; g.translateBy(x: -box.minX, y: -box.minY); g.scaleBy(x: s, y: s); g.setLineCap(.round)
+            art.clockFace(g, c: c, rad: rad)
+        }.cgImage
+        clockFace.contentsScale = screenScale; clockFace.frame = box
+        clockCenter = CGPoint(x: c.x * s, y: c.y * s)
+        for (h, len, w, col) in [(hourHand, 50.0, 3.0, theme.ink(0.95)), (minHand, 74.0, 2.0, theme.ink(0.95)), (secHand, 80.0, 1.0, Theme.gold)] {
+            let p = CGMutablePath(); p.move(to: CGPoint(x: 0, y: h === secHand ? 18 * s : 6 * s)); p.addLine(to: CGPoint(x: 0, y: -len * s))
+            h.path = p; h.strokeColor = col; h.lineWidth = w; h.fillColor = nil
+            h.bounds = .zero; h.position = clockCenter
+        }
+        updateClock()
+        // dây đèn
+        let str = Art.lightString(L)
+        var t = CGAffineTransform(scaleX: s, y: s)
+        let wp = CGMutablePath(); if let sp = str.path.copy(using: &t) { wp.addPath(sp) }
+        for p in str.bulbs { wp.addRoundedRect(in: CGRect(x: (p.x - 5) * s, y: (p.y - 2) * s, width: 10 * s, height: 10 * s), cornerWidth: 1, cornerHeight: 1) }
+        wire.path = wp; wire.fillColor = nil; wire.strokeColor = theme.ink(0.55); wire.lineWidth = 1; wire.frame = bounds
+        lights.sublayers?.forEach { $0.removeFromSuperlayer() }
+        lights.frame = bounds
+        let reduce = UIAccessibility.isReduceMotionEnabled
+        for (i, p) in str.bulbs.enumerated() {
+            let ctr = CGPoint(x: p.x * s, y: (p.y + 18) * s)
+            let gl = CAGradientLayer(); gl.type = .radial; gl.startPoint = CGPoint(x: 0.5, y: 0.5); gl.endPoint = CGPoint(x: 1, y: 1)
+            gl.colors = [UIColor(red: 1, green: 0.8, blue: 0.5, alpha: theme.dark ? 0.38 : 0.16).cgColor, UIColor(red: 1, green: 0.8, blue: 0.5, alpha: 0).cgColor]
+            gl.frame = CGRect(x: ctr.x - 60 * s, y: ctr.y - 60 * s, width: 120 * s, height: 120 * s)
+            let b = CAShapeLayer(); b.path = CGPath(ellipseIn: CGRect(x: ctr.x - 9 * s, y: ctr.y - 12 * s, width: 18 * s, height: 24 * s), transform: nil); b.fillColor = theme.warm
+            let grp = CALayer(); grp.frame = bounds; grp.addSublayer(gl); grp.addSublayer(b)
+            lights.addSublayer(grp)
+            guard !reduce else { continue }
+            let a = CABasicAnimation(keyPath: "opacity")
+            a.fromValue = 1; a.toValue = 0.35 + Double(i % 3) * 0.12; a.duration = 1.3 + Double((i * 37) % 17) / 10
+            a.autoreverses = true; a.repeatCount = .infinity; a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            a.beginTime = CACurrentMediaTime() + Double((i * 53) % 23) / 10; a.fillMode = .backwards
+            grp.add(a, forKey: "twinkle")
+        }
+    }
+
+    /// kim đồng hồ theo giờ thật (kim giây chạy mượt)
+    func updateClock(_ date: Date = Date()) {
+        let c = Calendar.current.dateComponents([.hour, .minute, .second, .nanosecond], from: date)
+        let sec = Double(c.second ?? 0) + Double(c.nanosecond ?? 0) / 1e9, mn = Double(c.minute ?? 0) + sec / 60, hr = Double((c.hour ?? 0) % 12) + mn / 60
+        hourHand.setAffineTransform(CGAffineTransform(rotationAngle: hr / 12 * 2 * .pi))
+        minHand.setAffineTransform(CGAffineTransform(rotationAngle: mn / 60 * 2 * .pi))
+        secHand.setAffineTransform(CGAffineTransform(rotationAngle: sec / 60 * 2 * .pi))
     }
 
     private static let dot: CGImage = {
@@ -308,6 +375,7 @@ final class NaSceneView: UIView, CatStage {
     private func render() {
         guard let sh = cat.sh, !layout.surf.isEmpty else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
+        updateClock()
         let s = CGFloat(layout.s), o = catOrigin
         for (i, l) in shelfLayers.enumerated() { l.setAffineTransform(CGAffineTransform(translationX: 0, y: CGFloat(shelfOff[safe: i] ?? 0) * s)) }
         let sq = CGFloat(squash)
@@ -429,7 +497,7 @@ final class NaSceneView: UIView, CatStage {
 
     func setTheme(dark: Bool, from point: CGPoint?) {
         guard dark != theme.dark else { return }
-        guard window != nil, builtFor != .zero else { theme = Theme(dark: dark); backgroundColor = theme.bg; return }      // chưa lên màn hình: dựng lúc bố trí
+        guard window != nil, builtFor != .zero else { theme = Theme(dark: dark); backgroundColor = theme.bgUI; return }      // chưa lên màn hình: dựng lúc bố trí
         let snap = snapshotView(afterScreenUpdates: false)
         theme = Theme(dark: dark)
         rebuildArt(); lastShape = nil; render()
@@ -514,4 +582,8 @@ final class BubbleView: UIView {
 
 extension Array {
     subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+
+extension Theme {
+    var bgUI: UIColor { UIColor(cgColor: bgCG) }
 }
