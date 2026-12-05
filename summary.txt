@@ -1,0 +1,2 @@
+584:/Users/runner/work/na-shelf/na-shelf/NaShelf/Scene/Art.swift:450:9: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+588:** BUILD FAILED **
