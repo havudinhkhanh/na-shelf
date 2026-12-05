@@ -8,6 +8,7 @@ struct SceneHost: UIViewRepresentable {
         let v = NaSceneView(frame: .zero)
         v.setTheme(dark: model.isDark, from: nil)
         v.onTapEmpty = { [weak model] in model?.pokeChrome() }
+        v.onToast = { [weak model] t in model?.showToast(t) }
         v.onHaptic = { k in
             switch k {
             case "land": Haptics.land()

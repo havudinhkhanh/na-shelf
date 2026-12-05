@@ -35,6 +35,7 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         UIApplicationSupportsIndirectInputEvents: true
         NSPhotoLibraryAddUsageDescription: "na cần quyền thêm ảnh để lưu Live Photo làm hình nền."
+        NSLocationWhenInUseUsageDescription: "na nhìn ra cửa sổ theo thời tiết thật ở chỗ anh (chỉ dùng vị trí gần đúng)."
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:

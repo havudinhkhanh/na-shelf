@@ -19,6 +19,8 @@ struct Theme: Equatable {
     static let gold = rgb(0.784, 0.627, 0.392)
     static let goldSoft = rgb(0.784, 0.627, 0.392, 0.75)
     static let pink = rgb(0.91, 0.408, 0.498)
+    /// vòng cổ đỏ của na (chuông vàng nhỏ) – không lẫn với mắt vàng
+    static let collar = rgb(0.70, 0.17, 0.20)
     static let pupil = rgb(0.043, 0.043, 0.047)
     static let white85 = rgb(1, 1, 1, 0.85)
     static let rim = rgb(1, 1, 1, 0.5)
@@ -31,6 +33,8 @@ struct Seeded { var s: UInt32; mutating func next() -> CGFloat { s = s &* 166452
 struct Art {
     let theme: Theme
     let lw: CGFloat
+    /// mùa Giáng sinh: cây thông thay chậu cây ở sàn
+    var xmas = false
 
     // MARK: nét cơ bản
 
@@ -352,7 +356,7 @@ struct Art {
             for i in 0..<5 { let oy = y - 26 + CGFloat(i) * 12; f.move(to: CGPoint(x: fx - s * 4, y: oy)); f.addLine(to: CGPoint(x: fx + s * 22, y: oy + 3)) }
             stroke(g, f, 0.6, 1.4)
         }
-        plant(g, x: WW - 140, y: y + 6, sc: 1.15, r: &r)
+        if xmas { xmasTree(g, x: WW - 170, y: y + 6) } else { plant(g, x: WW - 140, y: y + 6, sc: 1.15, r: &r) }
         stack(g, x: WW - 430, y: y + 6, w: 170, n: 4, r: &r)
         basket(g, x: 120, y: y + 6)
     }
@@ -365,6 +369,50 @@ struct Art {
         let w = CGMutablePath(); for i in 1..<4 { let yy = y - 80 + CGFloat(i) * 20; w.move(to: CGPoint(x: x - 80 + CGFloat(i) * 3.5, y: yy)); w.addLine(to: CGPoint(x: x + 80 - CGFloat(i) * 3.5, y: yy)) }
         stroke(g, w, 0.5, 1.4)
         stroke(g, rectPath(CGRect(x: x - 86, y: y - 90, width: 172, height: 12), 6), 0.9, 2.2)
+    }
+
+    // MARK: đồ na hay khều rơi (vẽ quanh gốc = giữa đáy)
+
+    enum PropKind: Int, CaseIterable { case mug, vase, yarn, book, cactus }
+
+    /// cỡ vật (rộng, cao) – dùng cho vật lý rơi / nằm nghiêng
+    static func propSize(_ k: PropKind) -> CGSize {
+        switch k {
+        case .mug: return CGSize(width: 64, height: 60)
+        case .vase: return CGSize(width: 44, height: 150)
+        case .yarn: return CGSize(width: 60, height: 60)
+        case .book: return CGSize(width: 34, height: 130)
+        case .cactus: return CGSize(width: 52, height: 140)
+        }
+    }
+    static func propBox(_ k: PropKind) -> CGRect { let z = propSize(k); return CGRect(x: -z.width / 2 - 34, y: -z.height - 50, width: z.width + 74, height: z.height + 60) }
+
+    func prop(_ g: CGContext, _ k: PropKind) {
+        var r = Seeded(s: 99 + UInt32(k.rawValue))
+        switch k {
+        case .mug:
+            let b = rectPath(CGRect(x: -26, y: -60, width: 52, height: 60), 8); fill(g, b, 0.14); stroke(g, b)
+            let h = CGMutablePath(); h.addArc(center: CGPoint(x: 28, y: -32), radius: 14, startAngle: -1.3, endAngle: 1.3, clockwise: false); stroke(g, h, 0.9, 2.6)
+            g.setFillColor(Theme.gold); g.fill(CGRect(x: -26, y: -46, width: 52, height: 6))
+            let st = CGMutablePath(); st.move(to: CGPoint(x: -6, y: -68)); st.addCurve(to: CGPoint(x: -6, y: -104), control1: CGPoint(x: -14, y: -80), control2: CGPoint(x: 2, y: -90)); stroke(g, st, 0.35, 1.6)
+        case .vase:
+            let v = CGMutablePath(); v.move(to: CGPoint(x: -10, y: -96)); v.addLine(to: CGPoint(x: 10, y: -96))
+            v.addCurve(to: CGPoint(x: 16, y: 0), control1: CGPoint(x: 8, y: -70), control2: CGPoint(x: 30, y: -40))
+            v.addLine(to: CGPoint(x: -16, y: 0)); v.addCurve(to: CGPoint(x: -10, y: -96), control1: CGPoint(x: -30, y: -40), control2: CGPoint(x: -8, y: -70)); v.closeSubpath()
+            fill(g, v, 0.16); stroke(g, v)
+            let st = CGMutablePath(); st.move(to: CGPoint(x: 0, y: -96)); st.addQuadCurve(to: CGPoint(x: 10, y: -146), control: CGPoint(x: -6, y: -122)); stroke(g, st, 0.8, 1.6)
+            for (a, ox) in [(0.0, 10.0), (1.26, 10.0), (2.51, 10.0), (3.77, 10.0), (5.03, 10.0)] as [(CGFloat, CGFloat)] {
+                g.addPath(CGPath(ellipseIn: CGRect(x: ox + cos(a) * 8 - 6, y: -150 + sin(a) * 8 - 6, width: 12, height: 12), transform: nil))
+            }
+            g.setFillColor(Theme.pink); g.fillPath()
+            g.setFillColor(Theme.gold); g.fillEllipse(in: CGRect(x: 6, y: -154, width: 8, height: 8))
+        case .yarn:
+            yarn(g, x: -6, y: 0, rad: 30)
+        case .book:
+            book(g, x: -17, y: 0, w: 34, h: 130, r: &r, lean: 0)
+        case .cactus:
+            cactus(g, x: 0, y: 0)
+        }
     }
 
     // MARK: tường
@@ -394,36 +442,140 @@ struct Art {
         g.setFillColor(Theme.gold); g.fillEllipse(in: CGRect(x: c.x - 7, y: c.y - 7, width: 14, height: 14))
     }
 
-    /// dây đèn trang trí (dây võng) – bóng đèn vẽ riêng để nhấp nháy
-    static func lightString(_ L: Layout) -> (path: CGPath, bulbs: [CGPoint]) {
-        let top = L.surf.last?.y ?? L.WH * 0.5
-        let a = CGPoint(x: -30, y: top - 470), b = CGPoint(x: L.WW + 30, y: top - 430), sag: CGFloat = 150
-        let ctrl = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + sag * 2)
-        let p = CGMutablePath(); p.move(to: a); p.addQuadCurve(to: b, control: ctrl)
-        var bulbs: [CGPoint] = []
-        let n = 13
-        for i in 1..<n {
-            let t = CGFloat(i) / CGFloat(n), u = 1 - t
-            bulbs.append(CGPoint(x: u * u * a.x + 2 * u * t * ctrl.x + t * t * b.x, y: u * u * a.y + 2 * u * t * ctrl.y + t * t * b.y))
+    /// các dây đèn võng nối các kệ: từ mép trong dưới mỗi kệ, chéo qua tường tới đinh phía bên kia
+    struct Strand { let path: CGPath; let bulbs: [CGPoint] }
+    static let bulbColors: [CGColor] = [rgb(0.86, 0.20, 0.22), rgb(0.25, 0.62, 0.38), rgb(0.95, 0.76, 0.35), rgb(0.30, 0.52, 0.88), rgb(0.91, 0.41, 0.50)]
+
+    static func strands(_ L: Layout) -> [Strand] {
+        L.surf.filter { $0.side != .floor }.map { S in
+            let left = S.side == .left
+            let a = CGPoint(x: left ? S.x1 - 34 : S.x0 + 34, y: S.y + 30)
+            let b = CGPoint(x: left ? L.WW * 0.84 : L.WW * 0.16, y: S.y + 150)
+            let ctrl = CGPoint(x: (a.x + b.x) / 2, y: max(a.y, b.y) + 130)
+            let p = CGMutablePath(); p.move(to: a); p.addQuadCurve(to: b, control: ctrl)
+            let n = max(6, Int(hypot(b.x - a.x, b.y - a.y) / 72))
+            let bulbs = (1..<n).map { i -> CGPoint in
+                let t = CGFloat(i) / CGFloat(n), u = 1 - t
+                return CGPoint(x: u * u * a.x + 2 * u * t * ctrl.x + t * t * b.x, y: u * u * a.y + 2 * u * t * ctrl.y + t * t * b.y)
+            }
+            return Strand(path: p, bulbs: bulbs)
         }
-        return (p, bulbs)
     }
 
+    /// dây + đui đèn + đinh treo (bóng vẽ riêng để nhấp nháy)
     func lightWire(_ g: CGContext, _ L: Layout) {
-        let s = Art.lightString(L)
-        stroke(g, s.path, 0.55, 1.6)
-        for p in s.bulbs { stroke(g, rectPath(CGRect(x: p.x - 5, y: p.y - 2, width: 10, height: 10), 2), 0.8, 1.6) }      // đui đèn
+        for st in Art.strands(L) {
+            stroke(g, st.path, 0.55, 1.6)
+            for p in st.bulbs { stroke(g, rectPath(CGRect(x: p.x - 5, y: p.y - 2, width: 10, height: 10), 2), 0.8, 1.6) }
+            let end = st.path.currentPoint
+            g.setFillColor(theme.ink(0.9)); g.fillEllipse(in: CGRect(x: end.x - 6, y: end.y - 6, width: 12, height: 12))
+        }
+    }
+
+    // MARK: Giáng sinh
+
+    func xmasTree(_ g: CGContext, x: CGFloat, y: CGFloat) {
+        // chậu + thân
+        let pot = CGMutablePath(); pot.addLines(between: [CGPoint(x: x - 46, y: y - 70), CGPoint(x: x + 46, y: y - 70), CGPoint(x: x + 36, y: y), CGPoint(x: x - 36, y: y)]); pot.closeSubpath()
+        fill(g, pot, 0.14); stroke(g, pot)
+        g.setFillColor(Theme.collar); g.fill(CGRect(x: x - 44, y: y - 56, width: 88, height: 12))
+        stroke(g, rectPath(CGRect(x: x - 9, y: y - 104, width: 18, height: 34)), 0.9, 2.2)
+        // 3 tầng lá
+        let tiers: [(CGFloat, CGFloat, CGFloat)] = [(y - 100, 150, 150), (y - 210, 118, 140), (y - 310, 84, 130)]
+        for (by, hw, h) in tiers {
+            let t = CGMutablePath()
+            t.move(to: CGPoint(x: x - hw, y: by))
+            for k in 1...4 { let xx = x - hw + CGFloat(k) * hw / 2; t.addQuadCurve(to: CGPoint(x: xx, y: by), control: CGPoint(x: xx - hw / 4, y: by + 16)) }
+            t.addLine(to: CGPoint(x: x, y: by - h)); t.closeSubpath()
+            fill(g, t, theme.dark ? 0.2 : 0.16); stroke(g, t, 0.95, 2.4)
+        }
+        // dây kim tuyến
+        let gar = CGMutablePath()
+        gar.move(to: CGPoint(x: x - 120, y: y - 140)); gar.addQuadCurve(to: CGPoint(x: x + 110, y: y - 170), control: CGPoint(x: x, y: y - 110))
+        gar.move(to: CGPoint(x: x - 86, y: y - 250)); gar.addQuadCurve(to: CGPoint(x: x + 80, y: y - 272), control: CGPoint(x: x, y: y - 222))
+        g.addPath(gar); g.setStrokeColor(Theme.goldSoft); g.setLineWidth(3 * lw); g.strokePath()
+        // quả châu
+        let balls: [(CGFloat, CGFloat, Int)] = [(-90, -120, 0), (-20, -132, 2), (60, -142, 3), (110, -112, 4), (-60, -228, 1), (30, -236, 0), (78, -220, 2), (-30, -330, 3), (36, -318, 4), (0, -392, 0)]
+        for (dx, dy, c) in balls {
+            g.setFillColor(Art.bulbColors[c]); g.fillEllipse(in: CGRect(x: x + dx - 11, y: y + dy - 11, width: 22, height: 22))
+            g.setFillColor(rgb(1, 1, 1, 0.7)); g.fillEllipse(in: CGRect(x: x + dx - 6, y: y + dy - 7, width: 6, height: 6))
+        }
+        // ngôi sao
+        let star = CGMutablePath(), sc = CGPoint(x: x, y: y - 448)
+        for k in 0..<10 { let r: CGFloat = k % 2 == 0 ? 30 : 13, a = CGFloat(k) * .pi / 5 - .pi / 2; let pt = CGPoint(x: sc.x + cos(a) * r, y: sc.y + sin(a) * r); k == 0 ? star.move(to: pt) : star.addLine(to: pt) }
+        star.closeSubpath()
+        g.addPath(star); g.setFillColor(Theme.gold); g.fillPath()
+        // hộp quà
+        let gift = CGRect(x: x - 150, y: y - 64, width: 80, height: 64)
+        fill(g, rectPath(gift, 4), 0.1); stroke(g, rectPath(gift, 4), 0.9, 2.2)
+        g.setFillColor(Theme.collar); g.fill(CGRect(x: gift.midX - 7, y: gift.minY, width: 14, height: gift.height)); g.fill(CGRect(x: gift.minX, y: gift.minY + 22, width: gift.width, height: 12))
+        let bow = CGMutablePath(); bow.addEllipse(in: CGRect(x: gift.midX - 26, y: gift.minY - 18, width: 24, height: 18)); bow.addEllipse(in: CGRect(x: gift.midX + 2, y: gift.minY - 18, width: 24, height: 18))
+        g.addPath(bow); g.setStrokeColor(Theme.collar); g.setLineWidth(3.4 * lw); g.strokePath()
+    }
+
+    // MARK: cửa sổ (bầu trời vẽ riêng theo thời tiết thật)
+
+    /// khung + song cửa + bậu + rèm, quanh ô kính r
+    func windowFrame(_ g: CGContext, _ r: CGRect) {
+        let outer = r.insetBy(dx: -16, dy: -16)
+        wallShadow(g, CGRect(x: outer.minX + 8, y: outer.maxY + 22, width: outer.width - 16, height: 50), theme.dark ? 0.3 : 0.06)
+        let fr = CGMutablePath(); fr.addRoundedRect(in: outer, cornerWidth: 6, cornerHeight: 6); fr.addRect(r)
+        g.addPath(fr); g.setFillColor(theme.ink(0.12)); g.fillPath(using: .evenOdd)
+        stroke(g, rectPath(outer, 6), 0.95, 2.6); stroke(g, rectPath(r), 0.85, 2)
+        line(g, [CGPoint(x: r.midX, y: r.minY), CGPoint(x: r.midX, y: r.maxY)], 0.9, 3.4)
+        line(g, [CGPoint(x: r.minX, y: r.minY + r.height * 0.45), CGPoint(x: r.maxX, y: r.minY + r.height * 0.45)], 0.9, 3.4)
+        let sill = rectPath(CGRect(x: outer.minX - 26, y: outer.maxY, width: outer.width + 52, height: 22), 4)
+        fill(g, sill, 0.16); stroke(g, sill, 0.95, 2.4)
+        // rèm vén một bên + dây buộc
+        let cr = CGMutablePath(), top = outer.minY - 30, lx = outer.minX - 30
+        line(g, [CGPoint(x: lx - 20, y: top), CGPoint(x: outer.maxX + 50, y: top)], 0.9, 3)
+        cr.move(to: CGPoint(x: lx, y: top)); cr.addLine(to: CGPoint(x: lx + 110, y: top))
+        cr.addQuadCurve(to: CGPoint(x: lx + 46, y: r.midY + 30), control: CGPoint(x: lx + 98, y: r.midY - 60))
+        cr.addQuadCurve(to: CGPoint(x: lx + 64, y: outer.maxY - 6), control: CGPoint(x: lx + 30, y: r.midY + 80))
+        cr.addLine(to: CGPoint(x: lx - 6, y: outer.maxY - 6)); cr.closeSubpath()
+        fill(g, cr, theme.dark ? 0.18 : 0.1); stroke(g, cr, 0.9, 2.2)
+        let folds = CGMutablePath()
+        for k in 1...3 { let fx = lx + CGFloat(k) * 22; folds.move(to: CGPoint(x: fx, y: top + 10)); folds.addQuadCurve(to: CGPoint(x: fx * 0.6 + lx * 0.4 + 8, y: r.midY + 26), control: CGPoint(x: fx + 10, y: r.midY - 40)) }
+        stroke(g, folds, 0.35, 1.4)
+        g.setFillColor(Theme.gold); g.fill(CGRect(x: lx + 30, y: r.midY + 20, width: 36, height: 10))
     }
 }
 
 /// đường vẽ của na cho 1 dáng (dùng chung cho lớp Core Animation và khi xuất Live Photo)
 struct CatPaths {
-    let body: CGPath, rim: CGPath, collar: CGPath?, tongue: CGPath?, iris: CGPath?, pupil: CGPath?, glint: CGPath?, eyeAlpha: Float
+    let body: CGPath, rim: CGPath, collar: CGPath?, bell: CGPath?, tongue: CGPath?, iris: CGPath?, pupil: CGPath?, glint: CGPath?, eyeAlpha: Float
+    /// nón Noel (đỏ + viền trắng) – chỉ khi thấy mắt (biết đầu ở đâu)
+    var hatRed: CGPath? = nil, hatWhite: CGPath? = nil
+    static let santa = rgb(0.80, 0.14, 0.17), snowWhite = rgb(0.97, 0.96, 0.93)
+
+    init(_ sh: Shape, blink: CGFloat, hat: Bool) {
+        self.init(sh, blink: blink)
+        guard hat, let e = sh.eye, sh.eyeK > 0.35 else { return }
+        // mắt gần → đặt nón trên đỉnh đầu, hơi lùi về sau gáy (na nhìn về +x)
+        let ex = CGFloat(e.count > 3 ? (e[0] + e[2]) / 2 : e[0]), ey = CGFloat(e.count > 3 ? min(e[1], e[3]) : e[1])
+        var t = CGAffineTransform(translationX: ex - 12, y: ey - 30).rotated(by: -0.12)
+        let red = CGMutablePath()
+        red.move(to: CGPoint(x: -26, y: 0)); red.addLine(to: CGPoint(x: 24, y: -4))
+        red.addQuadCurve(to: CGPoint(x: -4, y: -58), control: CGPoint(x: 20, y: -44))
+        red.addQuadCurve(to: CGPoint(x: -44, y: -32), control: CGPoint(x: -26, y: -66))
+        red.addQuadCurve(to: CGPoint(x: -26, y: 0), control: CGPoint(x: -30, y: -20))
+        red.closeSubpath()
+        let white = CGMutablePath()
+        white.addRoundedRect(in: CGRect(x: -32, y: -8, width: 62, height: 15), cornerWidth: 7.5, cornerHeight: 7.5)
+        white.addEllipse(in: CGRect(x: -54, y: -42, width: 18, height: 18))
+        hatRed = red.copy(using: &t); hatWhite = white.copy(using: &t)
+    }
 
     init(_ sh: Shape, blink: CGFloat) {
         body = sh.path([0, 1])
         rim = sh.pe != nil ? sh.path([0]) : body
         collar = sh.has(2) ? sh.path([2]) : nil
+        // chuông: dưới điểm thấp nhất của vòng cổ to nhất
+        if let q = sh.polys.filter({ $0.t == 2 }).max(by: { $0.ar < $1.ar }), q.ar > 40 {
+            var lx: Float = q.cx, ly: Float = -.greatestFiniteMagnitude
+            var i = 0; while i < q.p.count { if q.p[i + 1] > ly { ly = q.p[i + 1]; lx = q.p[i] }; i += 2 }
+            bell = CGPath(ellipseIn: CGRect(x: CGFloat(lx) - 4.5, y: CGFloat(ly) - 1.5, width: 9, height: 9), transform: nil)
+        } else { bell = nil }
         tongue = sh.has(3) ? sh.path([3]) : nil
         eyeAlpha = sh.eyeK
         guard let e = sh.eye, let pe = sh.pe, sh.eyeK > 0.01, pe.count >= 2 else { iris = nil; pupil = nil; glint = nil; return }
@@ -452,7 +604,10 @@ struct CatPaths {
             g.addPath(glint); g.setFillColor(Theme.white85); g.fillPath()
             g.setAlpha(1)
         }
-        if let collar { g.addPath(collar); g.setFillColor(Theme.gold); g.fillPath() }
+        if let collar { g.addPath(collar); g.setFillColor(Theme.collar); g.fillPath() }
+        if let bell { g.addPath(bell); g.setFillColor(Theme.gold); g.fillPath() }
         if let tongue { g.addPath(tongue); g.setFillColor(Theme.pink); g.fillPath() }
+        if let hatRed { g.addPath(hatRed); g.setFillColor(CatPaths.santa); g.fillPath() }
+        if let hatWhite { g.addPath(hatWhite); g.setFillColor(CatPaths.snowWhite); g.fillPath() }
     }
 }

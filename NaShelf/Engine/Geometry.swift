@@ -39,7 +39,7 @@ struct Poly: @unchecked Sendable {
 /// 1 dáng của na (khung video, khung giữa, hoặc dáng nắn giữa 2 khung)
 final class Shape: @unchecked Sendable {
     let id: String?
-    let polys: [Poly]
+    private(set) var polys: [Poly]
     let eye: [Float]?      // [x, y] hoặc [x, y, x2, y2, độ hiện mắt xa]
     let pe: [Float]?       // cỡ mắt đo từ video
     let eyeK: Float
@@ -75,6 +75,7 @@ final class Shape: @unchecked Sendable {
     }
 
     func has(_ t: Int) -> Bool { polys.contains { $0.t == t } }
+    func dropCollar() { polys.removeAll { $0.t == 2 }; cache.removeAll() }
 
     /// dời / lật dáng (giữ chiều viền khi lật)
     func shifted(_ dx: Float, flip: Bool) -> Shape {

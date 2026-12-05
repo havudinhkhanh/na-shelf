@@ -19,6 +19,18 @@ struct ContentView: View {
         .preferredColorScheme(model.isDark ? .dark : .light)
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
+        .overlay(alignment: .topLeading) {
+            if let t = model.toast {
+                ToastView(text: t)
+                    .padding(.leading, 16).padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .sheet(isPresented: $model.showSettings, onDismiss: { model.scene?.settingsChanged(); model.pokeChrome() }) {
+            SettingsSheet()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $model.showLive, onDismiss: { model.pokeChrome() }) {
             LiveSheet(model: model)
                 .presentationDetents([.height(430)])
@@ -52,6 +64,11 @@ struct ChromeButtons: View {
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
                     if model.chrome {
+                        gearButton
+                            .buttonStyle(.glass)
+                            .buttonBorderShape(.circle)
+                            .glassEffectID("gear", in: ns)
+                            .glassEffectTransition(.materialize)
                         themeButton(themeCenter)
                             .buttonStyle(.glass)
                             .buttonBorderShape(.circle)
@@ -68,6 +85,7 @@ struct ChromeButtons: View {
         } else {
             HStack(spacing: 10) {
                 if model.chrome {
+                    gearButton.buttonStyle(LegacyCircleStyle())
                     themeButton(themeCenter).buttonStyle(LegacyCircleStyle())
                     liveButton.buttonStyle(LegacyCircleStyle())
                 }
@@ -84,6 +102,15 @@ struct ChromeButtons: View {
                 .frame(width: 44, height: 44)
         }
         .accessibilityLabel(model.isDark ? "Chuyển nền trắng" : "Chuyển nền đen")
+    }
+
+    private var gearButton: some View {
+        Button { Haptics.tap(0.5); model.showSettings = true } label: {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 16, weight: .semibold))
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel("Cài đặt")
     }
 
     private var liveButton: some View {

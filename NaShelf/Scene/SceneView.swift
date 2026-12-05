@@ -14,6 +14,16 @@ final class NaSceneView: UIView, CatStage {
     /// chạm chỗ trống → hiện nút · rung phản hồi do app chọn kiểu
     var onTapEmpty: (() -> Void)?
     var onHaptic: ((String) -> Void)?
+    var onToast: ((String) -> Void)?
+
+    // đồ trên kệ (na khều rơi) – xem Props.swift
+    var props: [Prop] = []
+    var propLayers: [CALayer] = []
+    let propsLayer = CALayer()
+    var lastKnock = 0.0, lastTouch = 0.0
+    private var knockArmed: Int?
+    private var pausedAt: Date?
+    private var wxCheck = 0.0
 
     // lớp
     private let bgView = UIView(), fgView = UIView()
@@ -22,9 +32,16 @@ final class NaSceneView: UIView, CatStage {
     private var shelfLayers: [CALayer] = []
     private let veil = CALayer()
     private let shadowA = CAGradientLayer(), shadowB = CAGradientLayer()
-    private let catLayer = CALayer(), rim = CAShapeLayer(), body = CAShapeLayer(), iris = CAShapeLayer(), pupil = CAShapeLayer(), glint = CAShapeLayer(), collar = CAShapeLayer(), tongue = CAShapeLayer()
+    private let catLayer = CALayer(), rim = CAShapeLayer(), body = CAShapeLayer(), iris = CAShapeLayer(), pupil = CAShapeLayer(), glint = CAShapeLayer(), collar = CAShapeLayer(), bellL = CAShapeLayer(), tongue = CAShapeLayer()
     private let puff = CAEmitterLayer()
     private let wall = CALayer(), clockFace = CALayer(), wire = CAShapeLayer(), lights = CALayer()
+    // không khí: cửa sổ thời tiết thật, tuyết, nón Noel – xem Ambience.swift
+    let windowBox = CALayer(), windowFrame = CALayer(), sky = CAGradientLayer(), sunMoon = CAShapeLayer(), stars = CAShapeLayer()
+    let clouds = CALayer(), rain = CAEmitterLayer(), winSnow = CAEmitterLayer(), flash = CALayer(), fog = CAGradientLayer()
+    let roomSnow = CAEmitterLayer()
+    let hatRed = CAShapeLayer(), hatWhite = CAShapeLayer()
+    var wx: Wx = WeatherService.shared.current ?? .byClock
+    var xmas = NaSettings.shared.xmasOn
     private let hourHand = CAShapeLayer(), minHand = CAShapeLayer(), secHand = CAShapeLayer()
     private var clockCenter: CGPoint = .zero
     let bubble = BubbleView()
@@ -57,14 +74,19 @@ final class NaSceneView: UIView, CatStage {
         lampGroup.addSublayer(bulb); lampGroup.addSublayer(bulbLit)
         // lớp trước: tường (đồng hồ, dây đèn) → kệ → màn tối khi tắt đèn → bóng đèn dây → na
         fgView.layer.addSublayer(wall)
+        windowBox.masksToBounds = true
+        for l in [sky, stars, sunMoon, clouds, winSnow, rain, fog, flash] as [CALayer] { windowBox.addSublayer(l) }
+        wall.addSublayer(windowBox); wall.addSublayer(windowFrame)
         wall.addSublayer(clockFace); wall.addSublayer(wire)
+        fgView.layer.addSublayer(roomSnow)
         for h in [hourHand, minHand, secHand] { h.actions = ["transform": NSNull(), "position": NSNull(), "bounds": NSNull()]; h.lineCap = .round; wall.addSublayer(h) }
+        fgView.layer.addSublayer(propsLayer)
         fgView.layer.addSublayer(veil)
         fgView.layer.addSublayer(lights)
         for s in [shadowA, shadowB] { s.type = .radial; s.startPoint = CGPoint(x: 0.5, y: 0.5); s.endPoint = CGPoint(x: 1, y: 1); fgView.layer.addSublayer(s) }
         fgView.layer.addSublayer(puff)
         catLayer.anchorPoint = .zero
-        for l in [rim, body, iris, pupil, glint, collar, tongue] { l.actions = ["path": NSNull(), "opacity": NSNull()]; catLayer.addSublayer(l) }
+        for l in [rim, body, iris, pupil, glint, collar, bellL, tongue, hatRed, hatWhite] { l.actions = ["path": NSNull(), "opacity": NSNull()]; catLayer.addSublayer(l) }
         rim.fillColor = nil; rim.lineJoin = .round
         fgView.layer.addSublayer(catLayer)
         fgView.addSubview(bubble)
@@ -72,6 +94,7 @@ final class NaSceneView: UIView, CatStage {
         let tap = UITapGestureRecognizer(target: self, action: #selector(onTap(_:)))
         addGestureRecognizer(tap)
         cat.onLand = { [weak self] to, x in self?.land(on: to, at: x) }
+        WeatherService.shared.onUpdate = { [weak self] w in self?.applyWeather(w) }
         isAccessibilityElement = true
         accessibilityLabel = "na trên kệ sách"
         accessibilityHint = "Chạm vào na hoặc một kệ"
@@ -86,7 +109,16 @@ final class NaSceneView: UIView, CatStage {
         if window != nil { startLink(); boot() } else { link?.invalidate(); link = nil }
     }
 
-    func setActive(_ on: Bool) { link?.isPaused = !on; lastTS = 0 }
+    func setActive(_ on: Bool) {
+        link?.isPaused = !on; lastTS = 0
+        if !on { pausedAt = Date(); return }
+        // đi đâu một lúc quay lại: đồ rơi đã được con sen dọn "hồi nãy"
+        if let t = pausedAt, Date().timeIntervalSince(t) > 60, anyDisplaced, !brain.frozen {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.cleanUp() }
+        }
+        pausedAt = nil
+        refreshWeather()
+    }
 
     private func startLink() {
         guard link == nil else { return }
@@ -106,6 +138,7 @@ final class NaSceneView: UIView, CatStage {
             cat.play("sit")
             UIView.animate(withDuration: 0.6) { self.fgView.alpha = 1; self.bgView.alpha = 1 }
             brain.start()
+            refreshWeather()
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { self.brain.greet() }
             for n in Cat.rest { await SheetStore.shared.load(n) }
         }
@@ -138,7 +171,7 @@ final class NaSceneView: UIView, CatStage {
     }
 
     func surfaceImages() -> [UIImage] {
-        let L = layout, art = Art(theme: theme, lw: CGFloat(0.5 / L.s))
+        let L = layout, art = Art(theme: theme, lw: CGFloat(0.5 / L.s), xmas: xmas)
         var rng = Seeded(s: 20261205)
         let fmt = UIGraphicsImageRendererFormat(); fmt.scale = screenScale; fmt.opaque = false
         return L.surf.map { S in
@@ -164,7 +197,7 @@ final class NaSceneView: UIView, CatStage {
         return (img, rect)
     }
 
-    private func rebuildArt() {
+    func rebuildArt() {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         backgroundColor = theme.bgUI
         let L = layout, s = CGFloat(L.s), (lx, ly) = L.lamp
@@ -193,13 +226,17 @@ final class NaSceneView: UIView, CatStage {
         m.addLines(between: [CGPoint(x: cw - 90 * s, y: 0), CGPoint(x: cw + 90 * s, y: 0), CGPoint(x: cw + 620 * s, y: ch), CGPoint(x: cw - 620 * s, y: ch)]); m.closeSubpath()
         coneMask.path = m; coneMask.frame = coneBox.bounds
         setupMotes(in: coneBox.bounds)
+        xmas = NaSettings.shared.xmasOn
         buildWall()
+        buildAmbience()
         // kệ
         shelfLayers.forEach { $0.removeFromSuperlayer() }
         shelfLayers = zip(layout.surf, surfaceImages()).map { S, img in
             let l = CALayer(); l.contents = img.cgImage; l.contentsScale = screenScale; l.frame = surfaceRect(S)
-            fgView.layer.insertSublayer(l, below: veil); return l
+            fgView.layer.insertSublayer(l, below: propsLayer); return l
         }
+        propsLayer.frame = bounds
+        buildProps()
         veil.frame = bounds.insetBy(dx: -40, dy: -40)
         veil.backgroundColor = UIColor.black.cgColor
         veil.opacity = lampOn ? 0 : (theme.dark ? 0.38 : 0.1)
@@ -234,21 +271,27 @@ final class NaSceneView: UIView, CatStage {
             h.bounds = .zero; h.position = clockCenter
         }
         updateClock()
-        // dây đèn
-        let str = Art.lightString(L)
+        // dây đèn: mỗi kệ một dây võng chéo qua tường
+        let strands = Art.strands(L)
         var t = CGAffineTransform(scaleX: s, y: s)
-        let wp = CGMutablePath(); if let sp = str.path.copy(using: &t) { wp.addPath(sp) }
-        for p in str.bulbs { wp.addRoundedRect(in: CGRect(x: (p.x - 5) * s, y: (p.y - 2) * s, width: 10 * s, height: 10 * s), cornerWidth: 1, cornerHeight: 1) }
-        wire.path = wp; wire.fillColor = nil; wire.strokeColor = theme.ink(0.55); wire.lineWidth = 1; wire.frame = bounds
+        let wp = CGMutablePath()
+        for st in strands {
+            if let sp = st.path.copy(using: &t) { wp.addPath(sp) }
+            for p in st.bulbs { wp.addRoundedRect(in: CGRect(x: (p.x - 5) * s, y: (p.y - 2) * s, width: 10 * s, height: 10 * s), cornerWidth: 1, cornerHeight: 1) }
+            let e = st.path.currentPoint; wp.addEllipse(in: CGRect(x: (e.x - 5) * s, y: (e.y - 5) * s, width: 10 * s, height: 10 * s))
+        }
+        wire.path = wp; wire.fillColor = theme.ink(0.5); wire.strokeColor = theme.ink(0.55); wire.lineWidth = 1; wire.frame = bounds
         lights.sublayers?.forEach { $0.removeFromSuperlayer() }
         lights.frame = bounds
         let reduce = UIAccessibility.isReduceMotionEnabled
-        for (i, p) in str.bulbs.enumerated() {
+        for (i, p) in strands.flatMap(\.bulbs).enumerated() {
             let ctr = CGPoint(x: p.x * s, y: (p.y + 18) * s)
+            let col = xmas ? UIColor(cgColor: Art.bulbColors[i % Art.bulbColors.count]) : UIColor(red: 1, green: 0.8, blue: 0.5, alpha: 1)
             let gl = CAGradientLayer(); gl.type = .radial; gl.startPoint = CGPoint(x: 0.5, y: 0.5); gl.endPoint = CGPoint(x: 1, y: 1)
-            gl.colors = [UIColor(red: 1, green: 0.8, blue: 0.5, alpha: theme.dark ? 0.38 : 0.16).cgColor, UIColor(red: 1, green: 0.8, blue: 0.5, alpha: 0).cgColor]
+            gl.colors = [col.withAlphaComponent(theme.dark ? 0.38 : 0.16).cgColor, col.withAlphaComponent(0).cgColor]
             gl.frame = CGRect(x: ctr.x - 60 * s, y: ctr.y - 60 * s, width: 120 * s, height: 120 * s)
-            let b = CAShapeLayer(); b.path = CGPath(ellipseIn: CGRect(x: ctr.x - 9 * s, y: ctr.y - 12 * s, width: 18 * s, height: 24 * s), transform: nil); b.fillColor = theme.warm
+            let b = CAShapeLayer(); b.path = CGPath(ellipseIn: CGRect(x: ctr.x - 9 * s, y: ctr.y - 12 * s, width: 18 * s, height: 24 * s), transform: nil)
+            b.fillColor = xmas ? col.cgColor : theme.warm
             let grp = CALayer(); grp.frame = bounds; grp.addSublayer(gl); grp.addSublayer(b)
             lights.addSublayer(grp)
             guard !reduce else { continue }
@@ -346,6 +389,14 @@ final class NaSceneView: UIView, CatStage {
 
     func step(_ dt: Double) {
         cat.update(dt)
+        // cú khều: tới khung vung chân thì đồ bay
+        // (clip swat: đứng → chồm lên → vung chân ra trước ở khung ~42)
+        if let lv = knockArmed, cat.name == "swat", cat.ph >= 42 { knockArmed = nil; hitProp(onLevel: lv) }
+        if knockArmed != nil && cat.walk == nil && !Cat.STANDS.contains(cat.name) && cat.name != "st2s" && cat.name != "s2st" { knockArmed = nil }
+        stepProps(dt)
+        if cat.now - wxCheck > 600 { wxCheck = cat.now; refreshWeather() }
+        // lâu không đụng app (2,5 phút) → con sen dọn đồ rơi
+        if anyDisplaced && cat.now - lastTouch > 150 && cat.now - lastKnock > 40 && !brain.frozen { lastTouch = cat.now; cleanUp() }
         // kệ nhún như lò xo khi na đáp xuống · na nén rồi giãn
         for i in shelfOff.indices where shelfOff[i] != 0 || shelfVel[i] != 0 {
             shelfVel[i] += (-420 * shelfOff[i] - 15 * shelfVel[i]) * dt; shelfOff[i] += shelfVel[i] * dt
@@ -382,14 +433,17 @@ final class NaSceneView: UIView, CatStage {
         catLayer.setAffineTransform(CGAffineTransform(a: s * CGFloat(cat.face) * (1 + sq * 0.55), b: 0, c: 0, d: s * (1 - sq), tx: o.x, ty: o.y))
         var bl = blinkValue(); if sh.eye == nil || cat.walk != nil || cat.jmp != nil { bl = 0 }
         if sh !== lastShape || bl > 0 || blinkT0 > 0 {
-            let P = CatPaths(sh, blink: bl)
+            let P = CatPaths(sh, blink: bl, hat: xmas)
             rim.path = theme.dark ? P.rim : nil; rim.strokeColor = UIColor(white: 1, alpha: 0.5).cgColor; rim.lineWidth = 1.6 / s
             body.path = P.body; body.fillColor = theme.catFill; body.fillRule = .nonZero
             iris.path = P.iris; iris.fillColor = theme.iris; iris.opacity = P.eyeAlpha
             pupil.path = P.pupil; pupil.fillColor = UIColor(red: 0.043, green: 0.043, blue: 0.047, alpha: 1).cgColor; pupil.opacity = P.eyeAlpha
             glint.path = P.glint; glint.fillColor = UIColor(white: 1, alpha: 0.85).cgColor; glint.opacity = P.eyeAlpha
-            collar.path = P.collar; collar.fillColor = Theme.gold
+            collar.path = P.collar; collar.fillColor = Theme.collar
+            bellL.path = P.bell; bellL.fillColor = Theme.gold
             tongue.path = P.tongue; tongue.fillColor = Theme.pink
+            hatRed.path = P.hatRed; hatRed.fillColor = CatPaths.santa
+            hatWhite.path = P.hatWhite; hatWhite.fillColor = CatPaths.snowWhite
             lastShape = sh; blinkT0 = bl > 0 ? 1 : 0
         }
         // bóng: dưới chân · lúc nhảy thì bóng cũ nhạt dần, bóng chỗ đáp đậm dần
@@ -424,15 +478,25 @@ final class NaSceneView: UIView, CatStage {
 
     private func land(on lv: Int, at x: Double) {
         guard lv < layout.surf.count else { return }
-        let p = CGPoint(x: x * layout.s, y: layout.surf[lv].y * layout.s)
-        puff.emitterPosition = p
-        puff.beginTime = CACurrentMediaTime()
-        puff.birthRate = 1
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in self?.puff.birthRate = 0 }
-        if shelfVel.indices.contains(lv) { shelfVel[lv] += lv == 0 ? 0 : 210 }      // sàn không nhún
+        puffAt(x: x, lv: lv, small: false)
+        kickShelf(lv, 210)
         squash = 0.11; squashV = 0
         onHaptic?("land")
     }
+
+    func puffAt(x: Double, lv: Int, small: Bool) {
+        guard lv < layout.surf.count else { return }
+        puff.emitterPosition = CGPoint(x: x * layout.s, y: (layout.surf[lv].y + shelfOffset(lv)) * layout.s)
+        puff.beginTime = CACurrentMediaTime()
+        puff.birthRate = small ? 0.45 : 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { [weak self] in self?.puff.birthRate = 0 }
+    }
+
+    /// kệ nhún (sàn không nhún)
+    func kickShelf(_ lv: Int, _ v: Double) { if lv > 0, shelfVel.indices.contains(lv) { shelfVel[lv] += v } }
+    func shelfOffset(_ lv: Int) -> Double { shelfOff[safe: lv] ?? 0 }
+
+    func armKnock(_ lv: Int) { knockArmed = lv }
 
     func toggleLamp() {
         lampOn.toggle()
@@ -452,6 +516,9 @@ final class NaSceneView: UIView, CatStage {
 
     @objc private func onTap(_ g: UITapGestureRecognizer) {
         let p = g.location(in: fgView)
+        lastTouch = cat.now
+        // đồ trên kệ
+        if let i = propIndex(at: p) { onHaptic?("tap"); brain.tapProp(props[i].homeLv, displaced: props[i].displaced); return }
         // đèn (lớp sau)
         let pb = g.location(in: bgView), (lx, ly) = layout.lamp, sc = CGFloat(layout.s)
         if hypot(pb.x - CGFloat(lx) * sc, pb.y - CGFloat(ly - 30) * sc) < 170 * sc { toggleLamp(); return }

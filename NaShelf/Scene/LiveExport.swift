@@ -62,18 +62,36 @@ extension NaSceneView {
                 g.setStrokeColor(theme.ink(0.95)); g.setLineWidth(w / s); g.move(to: c); g.addLine(to: CGPoint(x: c.x + sin(a) * len, y: c.y - cos(a) * len)); g.strokePath()
             }
             art.lightWire(g, L)
-            for p in Art.lightString(L).bulbs {
-                if let gl = CGGradient(colorsSpace: space, colors: [UIColor(red: 1, green: 0.8, blue: 0.5, alpha: theme.dark ? 0.38 : 0.16).cgColor, UIColor(red: 1, green: 0.8, blue: 0.5, alpha: 0).cgColor] as CFArray, locations: [0, 1]) {
+            for (i, p) in Art.strands(L).flatMap(\.bulbs).enumerated() {
+                let col = xmas ? UIColor(cgColor: Art.bulbColors[i % Art.bulbColors.count]) : UIColor(red: 1, green: 0.8, blue: 0.5, alpha: 1)
+                if let gl = CGGradient(colorsSpace: space, colors: [col.withAlphaComponent(theme.dark ? 0.38 : 0.16).cgColor, col.withAlphaComponent(0).cgColor] as CFArray, locations: [0, 1]) {
                     g.drawRadialGradient(gl, startCenter: CGPoint(x: p.x, y: p.y + 18), startRadius: 0, endCenter: CGPoint(x: p.x, y: p.y + 18), endRadius: 60, options: [])
                 }
-                g.setFillColor(theme.warm); g.fillEllipse(in: CGRect(x: p.x - 9, y: p.y + 6, width: 18, height: 24))
+                g.setFillColor(xmas ? col.cgColor : theme.warm); g.fillEllipse(in: CGRect(x: p.x - 9, y: p.y + 6, width: 18, height: 24))
             }
             g.restoreGState()
+        }
+        // cửa sổ (trời lúc chụp)
+        if !windowBox.isHidden {
+            g.saveGState(); g.translateBy(x: windowBox.frame.minX, y: windowBox.frame.minY); windowBox.render(in: g); g.restoreGState()
+            g.saveGState(); g.translateBy(x: windowFrame.frame.minX, y: windowFrame.frame.minY); windowFrame.render(in: g); g.restoreGState()
         }
         UIGraphicsPushContext(g)
         lamp.0.draw(in: lamp.1)
         for (i, S) in L.surf.enumerated() where i < shelves.count { shelves[i].draw(in: surfaceRect(S)) }
         UIGraphicsPopContext()
+        // đồ trên kệ (kể cả đồ đang nằm dưới sàn)
+        do {
+            let art = Art(theme: theme, lw: 0.5 / s)
+            for p in props {
+                let w = Double(p.size.width), h = Double(p.size.height), lift = h / 2 * abs(cos(p.rot)) + w / 2 * abs(sin(p.rot))
+                g.saveGState(); g.scaleBy(x: s, y: s)
+                g.translateBy(x: CGFloat(p.x), y: CGFloat(p.y - lift)); g.rotate(by: CGFloat(p.rot)); g.translateBy(x: 0, y: CGFloat(h / 2))
+                g.setLineCap(.round); g.setLineJoin(.round)
+                art.prop(g, p.kind)
+                g.restoreGState()
+            }
+        }
         let bulb = UIBezierPath(arcCenter: CGPoint(x: bx, y: by - 1), radius: 22 * s, startAngle: 0, endAngle: .pi, clockwise: true).cgPath
         g.addPath(bulb); g.setFillColor(lampOn ? UIColor(red: 1, green: 0.84, blue: 0.59, alpha: 0.95).cgColor : theme.ink(0.2)); g.fillPath()
         if !lampOn { g.setFillColor(UIColor(white: 0, alpha: theme.dark ? 0.38 : 0.1).cgColor); g.fill(CGRect(origin: .zero, size: bounds.size)) }
@@ -87,7 +105,7 @@ extension NaSceneView {
             let o = catOrigin
             g.saveGState()
             g.concatenate(CGAffineTransform(a: s * CGFloat(cat.face), b: 0, c: 0, d: s, tx: o.x, ty: o.y))
-            CatPaths(sh, blink: 0).draw(in: g, theme: theme, px: s)
+            CatPaths(sh, blink: 0, hat: xmas).draw(in: g, theme: theme, px: s)
             g.restoreGState()
         }
         g.restoreGState()

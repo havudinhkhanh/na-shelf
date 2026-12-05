@@ -13,6 +13,21 @@ final class NaModel: ObservableObject {
     @Published var live: Live = .idle
     @Published var progress: Double = 0
     @Published var doneTick = 0
+    @Published var toast: String?
+    @Published var showSettings = false
+    private var toastTask: Task<Void, Never>?
+
+    /// thông báo nhỏ ở góc (vd: con sen đã dọn đồ)
+    func showToast(_ t: String) {
+        Haptics.selection()
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.75)) { toast = t }
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.smooth(duration: 0.4)) { self?.toast = nil }
+        }
+    }
 
     weak var scene: NaSceneView?
     private var hideTask: Task<Void, Never>?
@@ -25,7 +40,7 @@ final class NaModel: ObservableObject {
         hideTask?.cancel()
         hideTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 3_600_000_000)
-            guard !Task.isCancelled, let self, !self.showLive else { return }
+            guard !Task.isCancelled, let self, !self.showLive, !self.showSettings else { return }
             withAnimation(.smooth(duration: 0.45)) { self.chrome = false }
         }
     }

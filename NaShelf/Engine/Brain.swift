@@ -7,6 +7,10 @@ protocol CatStage: AnyObject {
     var layout: Layout { get }
     var lampOn: Bool { get }
     func say(_ text: String, duration: Double)
+    /// đồ còn nguyên chỗ để khều: (tầng, x đồ, hướng ra mép)
+    func knockTarget(prefer lv: Int) -> (lv: Int, x: Double, dir: Double)?
+    /// báo cảnh: cú vung chân sắp tới trúng đồ ở tầng lv
+    func armKnock(_ lv: Int)
 }
 
 /// Tính cách na: đanh đá, kiêu, độc lập (như bên my-bit) – nói cộc, chọc lại, không phải lúc nào cũng nghe lời
@@ -30,7 +34,10 @@ enum Lines {
         "loaf": ["Ổ bánh mì này không ăn được", "Nằm thế này là sang"],
         "meow": ["Meo. Dịch: đói", "Meo. Không phải chào anh đâu"],
         "book": ["Sách để nằm lên, không phải để đọc", "Cuốn này na đọc rồi. Dở", "Đọc nhiều thế, có nhớ gì không", "Kệ này na quản"],
-        "gen": ["na không phán xét, na chỉ nhìn, lâu", "Ồn ào quá", "Ngẩng cằm lên, thế mới sang", "Bấm từ tốn thôi, đừng như mèo hoang", "na kén ăn, anh kén việc giùm cái"],
+        "gen": ["na không phán xét, na chỉ nhìn, lâu", "Ồn ào quá", "Ngẩng cằm lên, thế mới sang", "Bấm từ tốn thôi, đừng như mèo hoang", "na kén ăn, anh kén việc giùm cái",
+                "Na ngồi đây là vì na thích", "Đừng hỏi na đang nghĩ gì", "Hôm nay na tha cho cả nhà", "Kệ này đẹp nhất nhà, vì có na", "Na không lười, na tiết kiệm năng lượng",
+                "Nhìn lâu thế, định vẽ na à", "Na chỉ nghe tiếng mở hộp pate thôi", "Đồ gì để trên kệ cũng là của na"],
+        "poke3": ["Lại nữa. Lần này na nhớ mặt", "Chạm nữa đi, rồi biết", "Tay đẹp đấy. Giữ lấy mà dùng"],
         "aris": ["Cà phê thì Americano Starbucks, khỏi bàn", "Bình tĩnh là món phụ kiện đẹp nhất", "na không đuổi, na đợi nó tới", "na chỉ dùng thời gian cho việc đáng, như ngủ", "Sang là biết ngồi yên"],
         "long": ["Nhìn mèo cả buổi, rảnh ghê ha", "Mắt nghỉ chút đi, nhìn xa xa ấy", "Uống nước đi, na không nhắc lần hai đâu", "Ngồi lâu quá, na tưởng anh là đồ nội thất"],
         "night": ["Khuya rồi, mèo còn biết đi ngủ", "Giờ này na còn ngủ, anh thua na rồi", "Tắt màn hình đi"],
@@ -43,15 +50,27 @@ enum Lines {
         "nightHi": ["Giờ này còn chưa ngủ?", "Mất ngủ thì đếm cừu, đừng đếm mèo"],
         "lampOff": ["Tắt đèn rồi. na ngủ đây", "Tối thế này ai thấy na đẹp", "Tiết kiệm điện à"],
         "lampOn": ["Chói", "Ai bật đèn đấy", "Đang ngủ mà"],
+        "knockPre": ["Cái này để đây làm gì", "Thử xem nó có bay không", "Na kiểm tra trọng lực chút", "Chỗ này của na, đồ đạc tránh ra"],
+        "knock": ["Ối. Không phải na", "Trọng lực làm đó", "Rơi thì nhặt đi {sen}", "Nó tự nhảy xuống", "Thí nghiệm vật lý thôi", "Đồ để mép kệ là lỗi của {sen}", "Na không thấy gì hết", "Rơi đẹp đấy chứ", "Thêm việc cho {sen} vui"],
+        "fallen": ["Rơi rồi. Nhặt đi {sen}", "Đừng nhìn na, tự nó rơi", "Dọn đi chứ, nhìn gì", "Để đó, lát {sen} dọn"],
+        "cleaned": ["Con sen dọn nhanh ghê", "Sen nhà này siêng thật. Mai na làm rơi tiếp", "Dọn rồi à? Vậy na lại có việc", "Ai cho dọn? Na đang trưng bày nghệ thuật", "{sen} dọn chậm quá, na đợi mãi", "Cảm ơn {sen}. Khỏi cảm ơn lại", "Dọn kỹ vào, góc kia còn bụi kìa", "Sen ngoan. Thưởng cho một cái nhìn", "Dọn xong rồi thì đi rót nước cho na"],
+        "sen": ["{sen} đâu rồi, pate đâu", "Nhà này na làm chủ, {sen} làm thuê", "{sen} hôm nay ngoan, chưa bị cào", "Gọi {sen} mà không ai thưa"],
+        "rain": ["Mưa. Ở trong nhà là khôn", "Mưa thế này ngủ là chuẩn", "Ướt hết lông thì {sen} lau à"],
+        "storm": ["Sấm. Na không sợ, na chỉ giật mình", "Trời nổi giận chứ không phải na"],
+        "hot": ["Nóng. Bật máy lạnh đi {sen}", "Nóng thế này đừng bắt na làm gì"],
+        "cold": ["Lạnh. Na cuộn tròn đây", "Lạnh thì ôm na được. Năm giây thôi"],
+        "sunny": ["Nắng đẹp. Na phơi lông chút", "Trời đẹp mà {sen} ngồi nhìn điện thoại"],
+        "xmas": ["Giáng sinh mà {sen} chưa mua pate", "Cái nón này na đội vì lịch sự thôi", "Ông già Noel nhớ mang cá hồi", "Tuyết rơi mà na vẫn sang", "Quà của na đâu {sen}"],
         "live": ["Chụp đẹp vào. Góc trái của na", "Làm hình nền thì được. Trả bằng pate", "Mỗi lần mở khoá là phải thấy na. Hợp lý"],
     ]
     private static var recent: [String] = []
-    static func pick(_ k: String) -> String {
+    @MainActor static func pick(_ k: String) -> String {
         let A = all[k] ?? all["gen"]!, fresh = A.filter { !recent.contains($0) }
         let x = (fresh.isEmpty ? A : fresh).randomElement()!
-        recent.append(x); if recent.count > 14 { recent.removeFirst() }
-        return x
+        recent.append(x); if recent.count > 20 { recent.removeFirst() }
+        return fill(x)
     }
+    @MainActor static func fill(_ x: String) -> String { x.replacingOccurrences(of: "{sen}", with: NaSettings.shared.ownerName) }
 }
 
 private final class Flag { var on = false }
@@ -78,7 +97,7 @@ final class Brain {
         while !Task.isCancelled {
             do {
                 if let g = goal { goal = nil; try await g() }
-                else { try await behave(next()); try await pause(.random(in: 3.5...9)) }
+                else { try await behave(next()); try await pause(.random(in: 3.5...9) * cfg.pauseScale) }
             } catch {
                 if Task.isCancelled { return }
                 try? await Task.sleep(nanoseconds: 300_000_000)
@@ -99,16 +118,24 @@ final class Brain {
 
     // MARK: nói
 
-    func say(_ k: String, _ dur: Double = 3.6) { guard !frozen else { return }; stage.say(Lines.all[k] != nil ? Lines.pick(k) : k, duration: dur) }
+    private var cfg: NaSettings { NaSettings.shared }
+    func say(_ k: String, _ dur: Double = 3.6) { guard !frozen else { return }; stage.say(Lines.all[k] != nil ? Lines.pick(k) : Lines.fill(k), duration: dur) }
+    /// nói vu vơ: tuỳ cài đặt (chỉ khi bị chọc / thỉnh thoảng / nói nhiều)
     private func chat(_ k: String, _ p: Double = 0.35) {
-        guard cat.now >= chatAt, Double.random(in: 0...1) <= p else { return }
-        chatAt = cat.now + .random(in: 70...150); say(k)
+        let talk = cfg.talk
+        guard talk > 0, cat.now >= chatAt, Double.random(in: 0...1) <= min(1, p * (talk == 2 ? 2.2 : 1)) else { return }
+        chatAt = cat.now + (talk == 2 ? .random(in: 22...55) : .random(in: 70...150)); say(k)
     }
+    /// thời tiết / mùa – cảnh cập nhật
+    var mood: String? = nil
     private func chatter() -> String {
         let h = Calendar.current.component(.hour, from: Date())
         if h < 5 { return "night" }
         if Date().timeIntervalSince(started) > 25 * 60 && Double.random(in: 0...1) < 0.3 { return "long" }
-        if L.surf[cat.lv].side != .floor && Double.random(in: 0...1) < 0.35 { return "book" }
+        if let m = mood, Double.random(in: 0...1) < 0.35 { return m }
+        if cfg.xmasOn && Double.random(in: 0...1) < 0.25 { return "xmas" }
+        if Double.random(in: 0...1) < 0.12 { return "sen" }
+        if L.surf[cat.lv].side != .floor && Double.random(in: 0...1) < 0.3 { return "book" }
         return Double.random(in: 0...1) < 0.4 ? "aris" : "gen"
     }
     func greet() {
@@ -182,8 +209,10 @@ final class Brain {
 
     private func next() -> String {
         let h = Calendar.current.component(.hour, from: Date()), night = h >= 23 || h < 6
-        var W: [(String, Double)] = [("rest", 3), ("groom", 2), ("look", 1.6), ("lick", 0.8), ("loaf", 1.6), ("nap", night || !stage.lampOn ? 4 : 1.1),
-                                     ("stretch", 0.9), ("meow", 0.35), ("roll", 0.3), ("wander", 2), ("climb", cat.lv == 0 ? 3.2 : 2.4)]
+        let mv = cfg.moveScale, sleepy = (night || !stage.lampOn ? 4 : 1.1) * (cfg.activity == 0 ? 1.6 : 1) * (mood == "rain" || mood == "storm" || mood == "cold" ? 1.6 : 1)
+        var W: [(String, Double)] = [("rest", 3), ("groom", 2), ("look", 1.6), ("lick", 0.8), ("loaf", mood == "hot" ? 2.6 : 1.6), ("nap", sleepy),
+                                     ("stretch", 0.9), ("meow", 0.35), ("roll", 0.3), ("wander", 2 * mv), ("climb", (cat.lv == 0 ? 3.2 : 2.4) * mv),
+                                     ("knock", cfg.mischief && stage.knockTarget(prefer: cat.lv) != nil ? 1.4 * mv : 0)]
         W = W.filter { k, _ in
             switch k {
             case "groom": return cat.has("gpaw", "gbody")
@@ -232,9 +261,33 @@ final class Brain {
             try await hop(up && (!dn || Double.random(in: 0...1) < 0.55) ? cat.lv + 1 : cat.lv - 1)
             try await seq(toSit()); cat.hold("sit")
             if cat.lv == L.surf.count - 1 { chat("top", 0.5) } else if cat.lv == 0 { chat("floor", 0.4) }
+        case "knock":
+            try await knock(nil)
         default:
-            try await seq(toSit()); cat.hold("sit"); chat(chatter(), 0.3); try await pause(.random(in: 6...14))
+            try await seq(toSit()); cat.hold("sit"); chat(chatter(), 0.3); try await pause(.random(in: 6...14) * cfg.pauseScale)
         }
+    }
+
+    /// khều đồ: đi tới cạnh món đồ, quay ra mép, vung chân… rơi
+    func knock(_ want: Int?) async throws {
+        guard let t = stage.knockTarget(prefer: want ?? cat.lv) else { return }
+        if t.lv != cat.lv { try await goTo(t.lv, nil) }
+        try await walkTo(t.x - t.dir * 165)
+        try await faceTo(t.dir)
+        chat("knockPre", 0.5)
+        try await seq(standUp())
+        stage.armKnock(t.lv)
+        try await seq(["swat", "st2s"])
+        cat.hold("sit")
+        say("knock")
+    }
+
+    func tapProp(_ lv: Int, displaced: Bool) {
+        guard cat.jmp == nil, !frozen else { return }
+        if displaced { say("fallen"); return }
+        if !cfg.mischief { say("ignore"); return }
+        say(Double.random(in: 0...1) < 0.5 ? "knockPre" : "go", 2.6)
+        command { [self] in try await knock(lv) }
     }
 
     func nap() async throws {
@@ -263,7 +316,7 @@ final class Brain {
             command { [self] in if cat.has("annoy") { try await seq(standUp() + ["annoy"]) }; try await hop(go); try await seq(toSit()); cat.hold("sit") }
             return
         }
-        if pokeN == 3 && cat.has("annoy") { say("poke2"); command { [self] in try await seq(standUp() + ["annoy", "st2s"]); cat.hold("sit") }; return }
+        if pokeN == 3 && cat.has("annoy") { say(Bool.random() ? "poke2" : "poke3"); command { [self] in try await seq(standUp() + ["annoy", "st2s"]); cat.hold("sit") }; return }
         if pokeN == 1 && Double.random(in: 0...1) < 0.2 { say("ignore"); return }
         say(pokeN == 2 ? "poke2" : "poke")
         let pool = Cat.STANDS.contains(cat.name) ? ["meow", "swat", "meow"] : ["startle", "look", "gpaw", "startle", "roll"]

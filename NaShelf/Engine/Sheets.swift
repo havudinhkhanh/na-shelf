@@ -24,6 +24,17 @@ final class Sheet: @unchecked Sendable {
         return frames[i]
     }
 
+    /// vòng cổ chỉ loé ở 1 mẫu rồi mất (máy dò màu trong video bắt hụt) → bỏ, khỏi nhấp nháy dưới cằm
+    fileprivate func steadyCollar() {
+        let n = count * stride
+        guard n > 2 else { return }
+        let has = (0..<n).map { sample($0).has(2) }
+        for s in 0..<n where has[s] {
+            let prev = s > 0 ? has[s - 1] : (loop ? has[n - 1] : true), next = s < n - 1 ? has[s + 1] : (loop ? has[0] : true)
+            if !prev && !next { sample(s).dropCollar() }
+        }
+    }
+
     func txAt(_ i: Int) -> Float { guard let tx, i >= 0, i < tx.count else { return 0 }; return tx[i] }
 
     enum Fail: Error { case format }
@@ -37,7 +48,9 @@ final class Sheet: @unchecked Sendable {
         let ms = (d["ms"] as? NSNumber)?.intValue ?? 1
         let tx = floats(d["tx"])
         let loop = (d["loop"] as? NSNumber)?.boolValue ?? false
-        return Sheet(name: name, frames: frames, mids: (mids?.isEmpty ?? true) ? nil : mids, ms: mids == nil ? 0 : ms, tx: tx, loop: loop)
+        let sheet = Sheet(name: name, frames: frames, mids: (mids?.isEmpty ?? true) ? nil : mids, ms: mids == nil ? 0 : ms, tx: tx, loop: loop)
+        sheet.steadyCollar()
+        return sheet
     }
 
     private static func floats(_ v: Any?) -> [Float]? {
