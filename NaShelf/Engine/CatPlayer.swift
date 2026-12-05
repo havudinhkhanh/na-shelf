@@ -106,6 +106,12 @@ final class Cat {
     var jx = 0.0, jy = 0.0
     var now: Double = 0
     var onLand: ((Int, Double) -> Void)?
+    /// clip "đứng yên tại chỗ" (vòng lặp, giữ dáng, cú nhảy): khử độ lệch ngang của thân trong khung video
+    /// (máy quay bám theo mèo nên thân xê dịch vài đơn vị mỗi khung → trước: na nằm / ngồi mà cứ trôi trái phải vài px, nhảy xong trượt lùi)
+    private(set) var stab = false
+    private(set) var bodyShift: Double = 0
+    /// vị trí thân mèo đang vẽ (thế giới)
+    var visX: Double { x + jx + face * bodyShift }
     /// đang chuyển dáng / đi / nhảy → cần vẽ mỗi nhịp màn hình
     var busy: Bool { snap != nil || walk != nil || jmp != nil }
 
@@ -122,6 +128,14 @@ final class Cat {
 
     /// rời clip máy quay đứng yên: dời khung tới đúng chỗ thân mèo đang ở → clip sau nối tiếp không trượt
     func leave(flip: Bool) {
+        if stab {
+            // đổi độ khử đang dùng thành dời hình → gốc = thân mèo, clip sau nối tiếp không giật
+            stab = false
+            if bodyShift != 0, let s = sh { sh = s.shifted(Float(-bodyShift), flip: false) }
+            bodyShift = 0
+            if flip { rebase(0, flip: true) }
+            return
+        }
         guard anch else { if flip { rebase(0, flip: true) }; return }
         anch = false
         guard let c = clip, let F = store[c.sh], F.tx != nil, let f = fi else { if flip { rebase(0, flip: true) }; return }
@@ -133,17 +147,28 @@ final class Cat {
         guard let c = Cat.clips[name], let F = store[c.sh], F.count > 0 else { onEnd?(); return }
         leave(flip: false)
         self.name = name; clip = c; ph = 0; self.onEnd = onEnd; fi = nil
-        let tg = F.frames[min(c.a, F.count - 1)]
-        if F.tx != nil && !c.loop && !c.yo { let t0 = Double(F.txAt(c.a)); if t0 != 0 { rebase(-t0) }; anch = true }
+        var tg = F.frames[min(c.a, F.count - 1)]
+        bodyShift = 0
+        if F.tx != nil && Cat.stable(name, c) {
+            stab = true
+            let t0 = F.txAt(c.a); if t0 != 0 { tg = tg.shifted(t0, flip: false) }      // đích nắn = khung đầu đã khử lệch
+        } else if F.tx != nil {
+            let t0 = Double(F.txAt(c.a)); if t0 != 0 { rebase(-t0) }; anch = true
+        }
         if let cur = sh { snap = (Morph.map(cur, tg), now, max(0.05, md)) } else { sh = tg; snap = nil }
     }
 
     /// đặt ngay vào 1 khung (xuất Live Photo – không nắn vào)
     func force(_ name: String, ph: Double) {
         guard let c = Cat.clips[name], let F = store[c.sh] else { return }
+        leave(flip: false)
         anch = false; self.name = name; clip = c; self.ph = ph; snap = nil; onEnd = nil; walk = nil; jmp = nil; jx = 0; jy = 0
-        sh = F.frames[min(F.count - 1, c.a + Int(ph))]
+        let i = min(F.count - 1, c.a + Int(ph))
+        sh = F.frames[i]
+        stab = F.tx != nil; bodyShift = stab ? -Double(F.txAt(i)) : 0
     }
+
+    static func stable(_ name: String, _ c: Clip) -> Bool { c.loop || c.yo || name == "jump" }
 
     func hold(_ name: String, md: Double = 0.42) { if self.name != name { play(name, md: md) } }
 
@@ -157,6 +182,9 @@ final class Cat {
             if u >= 1 { snap = nil } else { sh = Morph.apply(s.map, Float(Morph.ease(u))); return }
         }
         sh = clipShape(dt)
+        if stab, let c = clip, let F = store[c.sh], let f = fi {
+            bodyShift = -(Double(F.txAt(f.i)) * (1 - f.u) + Double(F.txAt(f.j)) * f.u)
+        }
         if var w = walk, name == "walk" {
             let left = abs(w.to - x); w.t += dt
             w.v = max(0.35, min(1, 0.35 + w.t * 1.6, 0.3 + left / 140))      // tăng tốc êm lúc bước, chậm lại trước khi dừng
@@ -167,7 +195,7 @@ final class Cat {
             let fp = Double(f.i) + f.u, k = min(1, max(0, (fp - J.f0) / (J.f1 - J.f0))), e = k * k * (3 - 2 * k)
             jx = J.dx * (k < 1 ? 0.5 - 0.5 * cos(.pi * k) : 1)
             jy = J.dy * e - J.arc * sin(.pi * k)
-            if k >= 1 && !J.landed { J.landed = true; jmp = J; onLand?(J.to, x + jx) }
+            if k >= 1 && !J.landed { J.landed = true; jmp = J; onLand?(J.to, visX) }
         }
     }
 

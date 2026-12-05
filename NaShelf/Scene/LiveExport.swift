@@ -60,7 +60,7 @@ extension NaSceneView {
         g.addPath(bulb); g.setFillColor(lampOn ? UIColor(red: 1, green: 0.84, blue: 0.59, alpha: 0.95).cgColor : theme.ink(0.2)); g.fillPath()
         if !lampOn { g.setFillColor(UIColor(white: 0, alpha: theme.dark ? 0.38 : 0.1).cgColor); g.fill(CGRect(origin: .zero, size: bounds.size)) }
         if let sh = cat.sh {
-            let S = L.surf[cat.lv], bb = sh.bbox, rx = bb.width * 0.45 * s, cx = (CGFloat(cat.x) + bb.midX * CGFloat(cat.face)) * s
+            let S = L.surf[cat.lv], bb = sh.bbox, rx = bb.width * 0.45 * s, cx = (CGFloat(cat.visX) + bb.midX * CGFloat(cat.face)) * s
             if let gr = CGGradient(colorsSpace: space, colors: [UIColor(white: 0, alpha: theme.dark ? 0.6 : 0.22).cgColor, UIColor(white: 0, alpha: 0).cgColor] as CFArray, locations: [0, 1]) {
                 g.saveGState(); g.translateBy(x: cx, y: CGFloat(S.y) * s); g.scaleBy(x: 1, y: 0.12)
                 g.drawRadialGradient(gr, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: rx, options: [])

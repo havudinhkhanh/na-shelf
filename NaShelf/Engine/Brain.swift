@@ -165,8 +165,9 @@ final class Brain {
         try await walkTo(x0)
         try await faceTo(dir)
         guard let F = cat.store["vjump"] else { return }
-        let dy = L.surf[B].y - L.surf[A].y, txd = Double(F.txAt(F.count - 1) - F.txAt(12)) * dir
-        cat.jmp = Cat.Jump(f0: 74, f1: 92, air: 0.5 + abs(dy) / 2200, dx: x1 - cat.x - txd, dy: dy, arc: dy < 0 ? 90 : 50, to: B)
+        let dy = L.surf[B].y - L.surf[A].y
+        _ = F
+        cat.jmp = Cat.Jump(f0: 74, f1: 92, air: 0.5 + abs(dy) / 2200, dx: x1 - cat.x, dy: dy, arc: dy < 0 ? 90 : 50, to: B)
         do { try await seq(["jump"], md: 0.32) } catch { foldJump(); throw error }
         foldJump()
     }

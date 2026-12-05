@@ -302,7 +302,7 @@ final class NaSceneView: UIView, CatStage {
     var catOrigin: CGPoint {
         guard !layout.surf.isEmpty else { return .zero }
         let S = layout.surf[cat.lv], off = cat.jmp == nil ? shelfOff[safe: cat.lv] ?? 0 : 0
-        return CGPoint(x: (cat.x + cat.jx) * layout.s, y: (S.y + cat.jy + off) * layout.s)
+        return CGPoint(x: cat.visX * layout.s, y: (S.y + cat.jy + off) * layout.s)
     }
 
     private func render() {
@@ -326,7 +326,7 @@ final class NaSceneView: UIView, CatStage {
         }
         // bóng: dưới chân · lúc nhảy thì bóng cũ nhạt dần, bóng chỗ đáp đậm dần
         let bb = sh.bbox, cx = Double(bb.midX) * cat.face, rx = Double(bb.width) * 0.45, sa: Float = theme.dark ? 0.6 : 0.22
-        let S = layout.surf[cat.lv], X = cat.x + cat.jx
+        let S = layout.surf[cat.lv], X = cat.visX
         if let J = cat.jmp, let f = jumpProgress() {
             placeShadow(shadowA, x: X + cx, y: S.y, rx: rx * (1 - 0.6 * f), a: sa * Float(1 - f))
             placeShadow(shadowB, x: X + cx, y: layout.surf[J.to].y, rx: rx * (0.4 + 0.6 * f), a: sa * Float(f * f))
