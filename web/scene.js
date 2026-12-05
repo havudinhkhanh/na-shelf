@@ -235,19 +235,73 @@
   function pathTo(B) { const P = []; let a = C.lv; while (a !== B) { a += B > a ? 1 : -1; P.push(a); } return P; }
   async function goTo(lv, x) { for (const b of pathTo(lv)) await hop(b); if (x != null) await walkTo(x); await seq(toSit()); hold("sit"); }
 
+  // ================================================================ tính cách: đanh đá, kiêu, độc lập (như na bên my-bit) – nói cộc, chọc lại, không phải lúc nào cũng nghe lời
+  const LINES = {
+    poke: ["Gì", "Bỏ tay ra", "Lại nữa hả", "na cào đấy", "Rảnh ghê ha", "Muốn cưng nựng thì đi nuôi chó", "Chọc nữa là tính phí", "Hừ", "Bận lắm. Bận nhìn anh", "na, nhớ tên chưa", "Tay để yên", "Ai cho sờ"],
+    poke2: ["Đã bảo bỏ tay ra", "Lần hai rồi đó", "Hừ. Kiên nhẫn của mèo có hạn", "Thêm phát nữa là na giận"],
+    enough: ["Đủ rồi đó", "na đi đây", "Không chơi với anh nữa", "Tìm mèo khác mà chọc"],
+    ignore: ["Ừ", "Lát", "Không tiếp khách giờ này", "Để lại lời nhắn", "Bận, đang suy nghĩ chuyện lớn"],
+    wake: ["Gì", "Ai cho đánh thức", "Năm phút nữa", "na không ngủ, na suy nghĩ", "Mơ đang đẹp", "Ngủ chút cũng không yên", "Gọi gì giờ này"],
+    go: ["Đi thì đi. Vì na muốn thôi", "Tránh đường", "Ừ, na tới. Đừng quen", "Chỗ đó cũng được. Tạm"],
+    refuse: ["Không. Chỗ này của na", "Tự mà leo", "Ra lệnh cho chó đi", "na không nhận lệnh", "Để sau. Sau là bao giờ thì chưa biết"],
+    climb: ["Lên cao cho thoáng", "Tránh đường", "Nhìn gì, chưa thấy mèo nhảy à"],
+    top: ["Chỗ cao này của na", "Từ đây nhìn ai cũng thấp", "Trên này gió mát, dưới kia ồn"],
+    floor: ["Sàn mát. Đừng hỏi", "Xuống đây cho gần đồ ăn", "Kệ cao mỏi chân lắm"],
+    groom: ["Đừng nhìn, na đang làm đẹp", "Lông mượt thế này là công sức đó", "Tắm mèo là việc riêng"],
+    look: ["Có con gì trên kia", "Không phải việc của anh", "Nghe thấy gì đó. Anh thì không"],
+    roll: ["Không ai thấy gì hết", "na đang thư giãn chiến lược"],
+    stretch: ["Ngủ đủ rồi", "Vươn vai rồi đi tuần"],
+    nap: ["Đi ngủ. Cấm gọi", "Mười phút thôi. Hoặc ba tiếng", "Ngủ cũng là một kỹ năng"],
+    loaf: ["Ổ bánh mì này không ăn được", "Nằm thế này là sang"],
+    meow: ["Meo. Dịch: đói", "Meo. Không phải chào anh đâu"],
+    book: ["Sách để nằm lên, không phải để đọc", "Cuốn này na đọc rồi. Dở", "Đọc nhiều thế, có nhớ gì không", "Kệ này na quản"],
+    gen: ["na không phán xét, na chỉ nhìn, lâu", "Ồn ào quá", "Ngẩng cằm lên, thế mới sang", "Bấm từ tốn thôi, đừng như mèo hoang", "na kén ăn, anh kén việc giùm cái"],
+    aris: ["Cà phê thì Americano Starbucks, khỏi bàn", "Bình tĩnh là món phụ kiện đẹp nhất", "na không đuổi, na đợi nó tới", "na chỉ dùng thời gian cho việc đáng, như ngủ", "Sang là biết ngồi yên"],
+    long: ["Nhìn mèo cả buổi, rảnh ghê ha", "Mắt nghỉ chút đi, nhìn xa xa ấy", "Uống nước đi, na không nhắc lần hai đâu", "Ngồi lâu quá, na tưởng anh là đồ nội thất"],
+    night: ["Khuya rồi, mèo còn biết đi ngủ", "Giờ này na còn ngủ, anh thua na rồi", "Tắt màn hình đi"],
+    back: ["Về rồi hả", "Đi đâu mà lâu thế", "À, nhớ ra na rồi à", "Về đúng lúc na vừa định ngủ"],
+    dawn: ["Dậy sớm thế. Định làm gì", "Gà chưa gáy đã mở app"],
+    morning: ["Dậy rồi hả", "Americano trước, nhìn mèo sau", "Rửa mặt chưa mà đòi xem na"],
+    noon: ["Trưa rồi mới ghé. Ăn cơm chưa", "Nghỉ trưa thì nghỉ"],
+    afternoon: ["Chiều rồi mới nhớ tới na à", "Chiều buồn ngủ, đừng làm phiền"],
+    evening: ["Tối rồi. Làm xong việc chưa", "Ăn tối chưa"],
+    nightHi: ["Giờ này còn chưa ngủ?", "Mất ngủ thì đếm cừu, đừng đếm mèo"],
+    live: ["Chụp đẹp vào. Góc trái của na", "Làm hình nền thì được. Trả bằng pate", "Mỗi lần mở khoá là phải thấy na. Hợp lý"],
+  };
+  const recent = [];
+  const line = (k) => { const A = LINES[k] || LINES.gen, fresh = A.filter((x) => !recent.includes(x)), x = pick(fresh.length ? fresh : A); recent.push(x); if (recent.length > 14) recent.shift(); return x; };
+  const bub = document.getElementById("say"); let bubT = 0, bubOn = false, chatAt = 0;
+  function say(k, ms = 3600) {
+    if (!bub || C.frozen) return; const txt = LINES[k] ? line(k) : k;
+    bub.firstElementChild.textContent = txt; bub.classList.add("on"); bubOn = true; placeBubble();
+    clearTimeout(bubT); bubT = setTimeout(() => { bub.classList.remove("on"); bubOn = false; }, Math.max(ms, 1400 + txt.length * 55));
+  }
+  const hush = () => { if (!bub) return; clearTimeout(bubT); bub.classList.remove("on"); bubOn = false; };
+  function placeBubble() {
+    if (!bub || !C.sh) return; const S = L.surf[C.lv], e = C.sh.eye, bb = E.bbox(C.sh);
+    const hx = (C.x + C.jx + (e ? e[0] : (bb[0] + bb[2]) / 2) * C.face) * L.s, top = (S.y + C.jy + bb[1]) * L.s;
+    const w = bub.offsetWidth || 120, x = clamp(hx - w / 2, 10, L.W - w - 10);
+    bub.style.transform = `translate3d(${x.toFixed(1)}px,${(top - bub.offsetHeight - 12).toFixed(1)}px,0)`;
+    bub.style.setProperty("--tx", clamp(hx - x, 14, w - 14).toFixed(0) + "px");
+  }
+  // nói vu vơ: thưa thôi (mèo kiêu, không nói nhiều) – tối thiểu ~70 giây một câu
+  function chat(k, p = 0.35) { if (now() < chatAt || Math.random() > p) return; chatAt = now() + rnd(70e3, 150e3); say(k); }
+  const chatter = () => { const h = new Date().getHours(); if (h >= 0 && h < 5) return "night"; if (now() > 25 * 60e3 && Math.random() < 0.3) return "long"; const S = L.surf[C.lv]; if (S.side !== "F" && Math.random() < 0.35) return "book"; return Math.random() < 0.4 ? "aris" : "gen"; };
+
   const B = {
-    rest: async () => { await seq(toSit()); hold("sit"); await wait(rnd(6e3, 14e3)); },
-    groom: async () => { await seq([...toSit(), Math.random() < 0.65 ? "gpaw" : "gbody"]); hold("sit"); },
-    look: async () => { await seq([...toSit(), "look"]); hold("sit"); },
+    rest: async () => { await seq(toSit()); hold("sit"); chat(chatter(), 0.3); await wait(rnd(6e3, 14e3)); },
+    groom: async () => { await seq(toSit()); chat("groom", 0.25); await seq([Math.random() < 0.65 ? "gpaw" : "gbody"]); hold("sit"); },
+    look: async () => { await seq(toSit()); chat("look", 0.25); await seq(["look"]); hold("sit"); },
     lick: async () => { await seq([...toSit(), "lick"]); hold("sit"); },
-    loaf: async () => { if (!LIES.has(C.name)) await seq([...toSit(), "loafIn"]); hold("loafH"); await wait(rnd(18e3, 45e3)); },
-    nap: async () => { const curl = Math.random() < 0.5; await seq([...upSeq(), ...(STANDS.has(C.name) || upSeq().length ? [] : ["s2st"]), curl ? "l2c" : "s2l"]); hold(curl ? "vcurl" : "vlie"); await wait(rnd(8e3, 16e3));
-      hold("sleep", 1400); await wait(rnd(40e3, 110e3)); await seq(["wake", "st2s"]); hold("sit"); },
-    stretch: async () => { await seq([...standUp(), "stretch", "st2s"]); hold("sit"); },
-    meow: async () => { await seq([...standUp(), "meow", "st2s"]); hold("sit"); },
-    roll: async () => { await seq([...toSit(), "roll"]); hold("sit"); },
+    loaf: async () => { if (!LIES.has(C.name)) await seq([...toSit(), "loafIn"]); hold("loafH"); chat("loaf", 0.2); await wait(rnd(18e3, 45e3)); },
+    nap: async () => { const curl = Math.random() < 0.5; chat("nap", 0.3); await seq([...upSeq(), ...(STANDS.has(C.name) || upSeq().length ? [] : ["s2st"]), curl ? "l2c" : "s2l"]); hold(curl ? "vcurl" : "vlie"); await wait(rnd(8e3, 16e3));
+      hold("sleep", 1400); await wait(rnd(40e3, 110e3)); await seq(["wake", "st2s"]); hold("sit"); chat("stretch", 0.2); },
+    stretch: async () => { await seq([...standUp(), "stretch", "st2s"]); hold("sit"); chat("stretch", 0.2); },
+    meow: async () => { await seq(standUp()); chat("meow", 0.6); await seq(["meow", "st2s"]); hold("sit"); },
+    roll: async () => { await seq([...toSit(), "roll"]); hold("sit"); chat("roll", 0.4); },
     wander: async () => { const S = L.surf[C.lv]; if (S.hi - S.lo < 80) return B.rest(); await walkTo(rnd(S.lo, S.hi)); await seq(["st2s"]); hold("sit"); },
-    climb: async () => { const up = C.lv < L.surf.length - 1, dn = C.lv > 0, go = up && (!dn || Math.random() < 0.55) ? C.lv + 1 : C.lv - 1; if (!up && !dn) return B.wander(); await hop(go); await seq(toSit()); hold("sit"); },
+    climb: async () => { const up = C.lv < L.surf.length - 1, dn = C.lv > 0, go = up && (!dn || Math.random() < 0.55) ? C.lv + 1 : C.lv - 1; if (!up && !dn) return B.wander();
+      chat("climb", 0.15); await hop(go); await seq(toSit()); hold("sit"); if (C.lv === L.surf.length - 1) chat("top", 0.5); else if (C.lv === 0) chat("floor", 0.4); },
   };
   function nextBehavior() {
     const h = new Date().getHours(), night = h >= 23 || h < 6, W = [["rest", 3], ["groom", 2], ["look", 1.6], ["lick", 0.8], ["loaf", 1.6], ["nap", night ? 4 : 1.1], ["stretch", 0.9], ["meow", 0.35], ["roll", 0.3], ["wander", 2], ["climb", C.lv === 0 ? 3.2 : 2.4]];
@@ -264,18 +318,32 @@
       await new Promise((r) => setTimeout(r, 0));
     }
   }
-  function command(fn) { if (C.jmp || C.frozen) return; C.goal = fn; interrupt(); }
+  function command(fn) { if (C.jmp || C.frozen) return false; C.goal = fn; interrupt(); return true; }
+  // chọc liên tục: lần 1–2 cáu nhẹ · lần 3 quất đuôi · lần 4 bỏ sang kệ khác. Thỉnh thoảng lờ luôn (mèo độc lập)
+  const P = { n: 0, at: 0 };
   function tapCat() {
-    if (NAPS.has(C.name) || LIES.has(C.name)) return command(async () => { await seq(["wake", "st2s"]); hold("sit"); });
+    if (C.jmp || C.frozen) return;
+    const t = now(); if (t < (P.sulk || 0)) return say("ignore");      // đang dỗi → lờ đi
+    P.n = t - P.at < 20e3 ? P.n + 1 : 1; P.at = t;
+    if (NAPS.has(C.name) || LIES.has(C.name)) { say("wake"); return command(async () => { await seq(["wake", "st2s"]); hold("sit"); }); }
+    if (P.n >= 4) { P.n = 0; P.sulk = t + 15e3; say("enough"); const go = C.lv < L.surf.length - 1 ? C.lv + 1 : C.lv - 1; return command(async () => { if (has("annoy")) await seq([...standUp(), "annoy"]); await hop(go); await seq(toSit()); hold("sit"); }); }
+    if (P.n === 3 && has("annoy")) { say("poke2"); return command(async () => { await seq([...standUp(), "annoy", "st2s"]); hold("sit"); }); }
+    if (P.n === 1 && Math.random() < 0.2) return say("ignore");
+    say(P.n === 2 ? "poke2" : "poke");
     const k = pick((STANDS.has(C.name) ? ["meow", "swat", "meow"] : ["startle", "look", "gpaw", "startle", "roll"]).filter((n) => has(n))) || "startle";
     command(async () => { if (k === "startle" || k === "roll" || k === "look" || k === "gpaw") await seq([...toSit(), k]); else await seq([...standUp(), k, "st2s"]); hold("sit"); });
   }
   function tapAt(px, py) {
     const r = catRect(); if (r && px > r[0] - 24 && px < r[2] + 24 && py > r[1] - 24 && py < r[3] + 24) { haptic(); return tapCat(), true; }
     const wx = px / L.s, wy = py / L.s;
-    for (const S of L.surf) if (wy > S.y - 330 && wy < S.y + 60 && wx > S.x0 && wx < S.x1) { const x = clamp(wx, S.lo, S.hi); command(() => goTo(S.i, x)); return true; }
+    for (const S of L.surf) if (wy > S.y - 330 && wy < S.y + 60 && wx > S.x0 && wx < S.x1) {
+      if (C.jmp || C.frozen) return true;
+      if (Math.random() < 0.25) { say("refuse"); if (!NAPS.has(C.name)) command(async () => { await seq([...toSit(), "look"]); hold("sit"); }); return true; }      // không phải lúc nào cũng nghe lời
+      const x = clamp(wx, S.lo, S.hi); if (S.i !== C.lv || Math.abs(x - C.x) > 60) say("go", 2600); command(() => goTo(S.i, x)); return true;
+    }
     return false;
   }
+  function greet() { const h = new Date().getHours(); say(h < 5 ? "nightHi" : h < 7 ? "dawn" : h < 11 ? "morning" : h < 14 ? "noon" : h < 18 ? "afternoon" : h < 22 ? "evening" : "nightHi", 4200); chatAt = now() + 60e3; }
   const haptic = () => { try { window.webkit?.messageHandlers?.haptic?.postMessage(1); } catch (e) {} };
 
   // ================================================================ chạy
@@ -286,7 +354,7 @@
   function frame(t) {
     if (!running) return;
     const dt = lastT ? Math.min(0.1, (t - lastT) / 1000) : 0; lastT = t; T += dt * 1000;
-    update(dt); render(g, dpr, L.W, L.H);
+    update(dt); render(g, dpr, L.W, L.H); if (bubOn) placeBubble();
     requestAnimationFrame(frame);
   }
   function setTheme(th, save) { theme = th === "light" ? "light" : "dark"; document.documentElement.dataset.theme = theme; static_ = null; if (save) try { localStorage.setItem("na.theme", theme); } catch (e) {}
@@ -301,7 +369,7 @@
     // vị trí đầu: tầng giữa, ngồi
     C.lv = Math.min(L.surf.length - 1, Math.max(0, Math.floor(L.surf.length / 2))); const S = L.surf[C.lv]; C.x = (S.lo + S.hi) / 2; C.face = S.side === "R" ? -1 : 1;
     play("sit"); C.ready = true; document.body.classList.add("ready");
-    requestAnimationFrame(frame); life();
+    requestAnimationFrame(frame); life(); setTimeout(greet, 1400);
     REST.reduce((p, n) => p.then(() => E.loadSheet(n).catch(() => null)), Promise.resolve());
   }
 
@@ -316,7 +384,7 @@
   };
   async function exportLive(opt) {
     const A = LIVE[opt.action] || LIVE.tail, pw = opt.w & ~1, ph = opt.h & ~1, fps = opt.fps || 30, n = Math.round((opt.secs || 3) * fps);
-    running = false; C.frozen = true; interrupt(); C.goal = null; C.jmp = null; C.jx = C.jy = 0;
+    hush(); running = false; C.frozen = true; interrupt(); C.goal = null; C.jmp = null; C.jx = C.jy = 0;
     await E.loadSheet(CL[A.clip].sh);
     const c = CL[A.clip], F = SHEET[c.sh]; leave(false); C.anch = 0; C.name = A.clip; C.clip = c; C.ph = A.ph; C.snap = null; C.onEnd = null; C.sh = F[(c.a || 0) + Math.floor(A.ph)];
     C.blT = T + 1e9;      // không chớp mắt trong Live Photo (khung đầu = ảnh tĩnh)
@@ -330,7 +398,7 @@
       opt.progress?.(f + 1, n);
       if (f % 6 === 5) await new Promise((r) => setTimeout(r, 0));
     }
-    static_ = null; C.blT = 0; C.frozen = false; running = true; lastT = 0; requestAnimationFrame(frame);
+    static_ = null; C.blT = 0; C.frozen = false; running = true; lastT = 0; requestAnimationFrame(frame); setTimeout(() => say("live"), 600);
     return out;
   }
 
@@ -365,8 +433,9 @@
   }
 
   // ================================================================ giao diện
-  window.NaScene = { setTheme, theme: () => theme, exportLive, LIVE, tapAt, still, C, L, layout, render };
+  window.NaScene = { say, LINES, setTheme, theme: () => theme, exportLive, LIVE, tapAt, still, C, L, layout, render };
   if (Q.get("mode") === "still") { still({ pose: Q.get("pose"), theme: Q.get("theme"), w: +Q.get("w") || 512, h: +Q.get("h") || 512, kind: Q.get("kind") || "widget", cx: Q.has("cx") ? +Q.get("cx") : null, catH: Q.has("ch") ? +Q.get("ch") : null }); return; }
   if (cv) boot();
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) lastT = 0; });
+  let hidAt = 0;
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { hidAt = Date.now(); return; } lastT = 0; if (C.ready && hidAt && Date.now() - hidAt > 10 * 60e3) setTimeout(() => say(new Date().getHours() < 5 ? "nightHi" : "back"), 900); });
 })();
